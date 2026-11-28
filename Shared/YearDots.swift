@@ -1,0 +1,54 @@
+import Foundation
+import GRDB
+import HabitData
+import HabitDomain
+
+/// "Year in dots", as on Android's LockWallpaper: every day of the year a dot, as full as the share
+/// of habits done that day; days to come (and days before the first habit) have no level. Shared by
+/// the app and the lock-screen widgets.
+struct YearDots: Hashable {
+    let today: Day
+    /// Per day of the year: the share done (0...1), or nil when nothing was due or the day is still to come.
+    let levels: [Double?]
+    let doneToday: Int
+    let habits: Int
+
+    var days: Int { levels.count }
+    /// 1-based, like "293 / 365".
+    var dayOfYear: Int { today - Day(today.year, 1, 1) + 1 }
+    var percent: Int { dayOfYear * 100 / days }
+
+    static func load(_ db: Database, today: Day = .today) throws -> YearDots {
+        let first = Day(today.year, 1, 1)
+        let length = Day(today.year + 1, 1, 1) - first
+        let trackers = try HabitStore.trackers(in: db)
+        let entries = try Entry.filter(Column("date") >= first && Column("date") <= today).fetchAll(db)
+        let byDay = Dictionary(grouping: entries, by: \.date)
+        let levels: [Double?] = (0..<length).map { n in
+            let date = first + n
+            if date > today { return nil }
+            // Habits that existed that day, or were filled in for it later; a rest day (−1) counts neither way.
+            let e = Dictionary((byDay[date] ?? []).map { ($0.trackerId, $0.value) }, uniquingKeysWith: { a, _ in a })
+            let due = trackers.filter { t in
+                let v = e[t.id ?? -1]
+                return (v != nil || Day.from(millis: t.createdAt) <= date) && (v ?? 0) >= 0
+            }
+            if due.isEmpty { return nil }
+            return Double(due.filter { $0.isDone(e[$0.id ?? -1] ?? 0) }.count) / Double(due.count)
+        }
+        let todays = Dictionary((byDay[today] ?? []).map { ($0.trackerId, $0.value) }, uniquingKeysWith: { a, _ in a })
+        return YearDots(today: today, levels: levels, doneToday: trackers.filter { $0.isDone(todays[$0.id ?? -1] ?? 0) }.count, habits: trackers.count)
+    }
+
+    /// A made-up year that looks lived in (most days done, a few missed), for previews.
+    static func sample(today: Day = .today) -> YearDots {
+        let first = Day(today.year, 1, 1)
+        let length = Day(today.year + 1, 1, 1) - first
+        let doy = today - first
+        let levels: [Double?] = (0..<length).map { n in
+            if n > doy { return nil }
+            switch Int((UInt64(n + 12) &* 2654435761) % 100) { case 0..<15: return 0; case 15..<40: return 0.67; default: return 1 }
+        }
+        return YearDots(today: today, levels: levels, doneToday: 2, habits: 3)
+    }
+}

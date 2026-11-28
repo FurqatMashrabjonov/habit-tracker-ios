@@ -7,5 +7,6 @@ struct HabitDotsWidgets: WidgetBundle {
         HabitWidget()
         ChecklistWidget()
         InboxWidget()
+        YearWidget()
     }
 }

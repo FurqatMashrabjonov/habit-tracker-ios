@@ -46,6 +46,7 @@ struct InkedCells: View {
 public struct CellsShape: Shape {
     public let cells: [CGRect]
     public let corner: CGFloat // fraction of the cell
+    public init(cells: [CGRect], corner: CGFloat) { self.cells = cells; self.corner = corner }
     public func path(in rect: CGRect) -> Path {
         var p = Path()
         for c in cells { p.addRoundedRect(in: c, cornerSize: CGSize(width: c.width * corner, height: c.width * corner), style: .continuous) }
