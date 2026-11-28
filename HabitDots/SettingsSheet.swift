@@ -115,7 +115,7 @@ private struct LicensesPage: View {
 
             Phosphor Icons: MIT License.
 
-            Inter, VT323 and DotGothic16 fonts: SIL Open Font License 1.1.
+            VT323 and DotGothic16 fonts: SIL Open Font License 1.1.
 
             Full license texts: apache.org/licenses/LICENSE-2.0, opensource.org/license/mit and openfontlicense.org.
             """)

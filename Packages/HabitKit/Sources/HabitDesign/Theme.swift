@@ -44,30 +44,23 @@ public enum Radius {
     public static let sheet: CGFloat = 24
 }
 
-/// Inter at Material 3's sizes, so text measures the same as on Android.
+/// SF Pro (the system face) at Material 3's sizes: the Android app's scale in iOS's own letters.
 public enum Type {
-    public static func inter(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        let name: String
-        switch weight {
-        case .bold: name = "Inter-Bold"
-        case .semibold: name = "Inter-SemiBold"
-        case .medium: name = "Inter-Medium"
-        default: name = "Inter-Regular"
-        }
-        return .custom(name, size: size)
+    public static func text(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
+        .system(size: size, weight: weight)
     }
-    public static let displaySmall = inter(36, .bold)
-    public static let headlineMedium = inter(28, .bold)
-    public static let headlineSmall = inter(24, .bold)
-    public static let titleLarge = inter(22, .bold)
-    public static let titleMedium = inter(16, .semibold)
-    public static let titleSmall = inter(14, .semibold)
-    public static let bodyLarge = inter(16)
-    public static let bodyMedium = inter(14)
-    public static let bodySmall = inter(12)
-    public static let labelLarge = inter(14, .medium)
-    public static let labelMedium = inter(12, .medium)
-    public static let labelSmall = inter(11, .medium)
+    public static let displaySmall = text(36, .bold)
+    public static let headlineMedium = text(28, .bold)
+    public static let headlineSmall = text(24, .bold)
+    public static let titleLarge = text(22, .bold)
+    public static let titleMedium = text(16, .semibold)
+    public static let titleSmall = text(14, .semibold)
+    public static let bodyLarge = text(16)
+    public static let bodyMedium = text(14)
+    public static let bodySmall = text(12)
+    public static let labelLarge = text(14, .medium)
+    public static let labelMedium = text(12, .medium)
+    public static let labelSmall = text(11, .medium)
 }
 
 public extension Color {

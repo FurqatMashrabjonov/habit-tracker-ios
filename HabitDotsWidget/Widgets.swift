@@ -19,7 +19,7 @@ struct WidgetPalette {
     let mono: Bool
     let dots: DotShape
     var ink: DotInk = .plain
-    /// A bundled font's PostScript name (Dot matrix, Receipt); nil for Inter or the system monospace.
+    /// A bundled font's PostScript name (Dot matrix, Receipt); nil for the system face or its monospace.
     var fontName: String? = nil
     /// The card: a thin ink border (Outline); a header line and sharp corners (Receipt).
     var outlineCard = false
@@ -61,7 +61,7 @@ struct WidgetPalette {
     func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
         // Bundled display faces have one weight and sit smaller on the line, so they get a little more size.
         if let fontName { return .custom(fontName, size: fontName == "VT323-Regular" ? size * 1.25 : size * 1.05) }
-        return mono ? .system(size: size, weight: weight, design: .monospaced) : Type.inter(size, weight)
+        return mono ? .system(size: size, weight: weight, design: .monospaced) : Type.text(size, weight)
     }
 }
 

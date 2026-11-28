@@ -100,7 +100,7 @@ struct TaskRow: View {
                 }
                 if !meta.isEmpty {
                     // Overdue is bold ink, never red: the app stays black and white.
-                    Text(meta).font(overdue ? Type.inter(12, .bold) : Type.labelMedium).foregroundStyle(overdue ? palette.ink : palette.dim)
+                    Text(meta).font(overdue ? Type.text(12, .bold) : Type.labelMedium).foregroundStyle(overdue ? palette.ink : palette.dim)
                 }
             }
             Spacer(minLength: 0)

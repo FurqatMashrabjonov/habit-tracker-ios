@@ -133,7 +133,7 @@ struct Stat: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 3) {
                 if flame { Image("Icons/ui-fire-fill").resizable().frame(width: 27, height: 27) }
-                CountingText(shown).font(Type.inter(28, .semibold))
+                CountingText(shown).font(Type.text(28, .semibold))
             }
             Text(label).font(Type.labelMedium).foregroundStyle(palette.dim).lineLimit(1)
         }
