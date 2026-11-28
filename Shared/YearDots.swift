@@ -18,15 +18,18 @@ struct YearDots: Hashable {
     var dayOfYear: Int { today - Day(today.year, 1, 1) + 1 }
     var percent: Int { dayOfYear * 100 / days }
 
-    static func load(_ db: Database, today: Day = .today) throws -> YearDots {
+    /// `habit`: only that habit (the first one when it's gone); `yearOnly`: every past day full, the year itself.
+    static func load(_ db: Database, today: Day = .today, habit: Int64? = nil, yearOnly: Bool = false) throws -> YearDots {
         let first = Day(today.year, 1, 1)
         let length = Day(today.year + 1, 1, 1) - first
-        let trackers = try HabitStore.trackers(in: db)
+        let active = try HabitStore.trackers(in: db)
+        let trackers = habit.map { id in [active.first { $0.id == id } ?? active.first].compactMap { $0 } } ?? active
         let entries = try Entry.filter(Column("date") >= first && Column("date") <= today).fetchAll(db)
         let byDay = Dictionary(grouping: entries, by: \.date)
         let levels: [Double?] = (0..<length).map { n in
             let date = first + n
             if date > today { return nil }
+            if yearOnly { return 1 }
             // Habits that existed that day, or were filled in for it later; a rest day (−1) counts neither way.
             let e = Dictionary((byDay[date] ?? []).map { ($0.trackerId, $0.value) }, uniquingKeysWith: { a, _ in a })
             let due = trackers.filter { t in
