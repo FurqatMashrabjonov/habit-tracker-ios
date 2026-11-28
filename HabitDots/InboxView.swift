@@ -189,8 +189,7 @@ struct TaskSheet: View {
         .padding(16)
         .presentationDetents([.height(132)])
         .textCap()
-        .presentationCornerRadius(Radius.sheet)
-        .presentationBackground(palette.surfaceLow)
+        .glassSheet(fallback: palette.surfaceLow)
         .onAppear {
             title = initial.title; date = initial.dueDate; time = initial.dueTime; rule = Repeat.decode(initial.repeat)
             focused = true

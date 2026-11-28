@@ -39,4 +39,11 @@ extension View {
             view.scaleEffect(phase.isIdentity ? 1 : 0.95).opacity(phase.isIdentity ? 1 : 0.55)
         }
     }
+
+    /// A small sheet floats as iOS 26 glass over the page; elsewhere it keeps the flat surface.
+    @ViewBuilder
+    func glassSheet(fallback: Color) -> some View {
+        if #available(iOS 26.0, *) { self }
+        else { presentationCornerRadius(Radius.sheet).presentationBackground(fallback) }
+    }
 }
