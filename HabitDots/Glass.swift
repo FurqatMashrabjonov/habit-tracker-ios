@@ -46,4 +46,11 @@ extension View {
         if #available(iOS 26.0, *) { self }
         else { presentationCornerRadius(Radius.sheet).presentationBackground(fallback) }
     }
+
+    /// Rises into place a beat after the one before it (launch only: `landed` stays true after).
+    func rise(_ landed: Bool, order: Int) -> some View {
+        opacity(landed ? 1 : 0)
+            .offset(y: landed ? 0 : 28)
+            .animation(.spring(response: 0.55, dampingFraction: 0.82).delay(Double(order) * 0.07), value: landed)
+    }
 }

@@ -29,6 +29,8 @@ struct TodayView: View {
     @State private var habitsScrolled = false
     @State private var inboxScrolled = false
     private var folded: Bool { inbox ? inboxScrolled : habitsScrolled }
+    /// On launch the cards rise in one after another; cards scrolled into view later just show.
+    @State private var landed = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -154,12 +156,15 @@ struct TodayView: View {
         .animation(.spring(response: 0.35, dampingFraction: 0.9), value: folded)
     }
 
+    private func riseOrder(_ id: Int64) -> Int { min(sorted.firstIndex { $0.id == id } ?? 0, 6) }
+
     private var habits: some View {
         ScrollView {
             LazyVStack(spacing: 12) {
                 if let rows = model.rows, rows.isEmpty { EmptyHabits { adding = true } }
                 ForEach(sorted) { row in
                     HabitCard(row: row, today: model.today) { model.toggle(row.tracker) }
+                        .rise(landed, order: riseOrder(row.id))
                         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
                         .contentShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
                         .onTapGesture { path.append(row.id) }
@@ -193,6 +198,10 @@ struct TodayView: View {
         .scrollIndicators(.hidden)
         .softScrollEdges()
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 12 } action: { _, now in habitsScrolled = now }
+        .onChange(of: model.rows != nil, initial: true) { _, loaded in
+            guard loaded, !landed else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { landed = true }
+        }
         // A card let go between cards (not on one) still keeps its new place.
         // ponytail: one let go outside the list stays faded until the next drag; a drop there is rare.
         .onDrop(of: [.text], delegate: Reorder(target: -1, dragged: $dragged, moving: $moving, order: $order) { model.reorder($0) })
