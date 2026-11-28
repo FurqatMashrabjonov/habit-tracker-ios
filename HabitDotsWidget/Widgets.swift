@@ -1,6 +1,8 @@
 import SwiftUI
+import os
 import WidgetKit
 import AppIntents
+import GRDB
 import HabitData
 import HabitDesign
 import HabitDomain
@@ -108,10 +110,25 @@ private struct Streak: View {
     }
 }
 
-private func untilMidnight<E: TimelineEntry>(_ entry: E) -> Timeline<E> {
-    // Again at midnight, for the new day's empty box.
-    Timeline(entries: [entry], policy: .after(Calendar.current.startOfDay(for: Date()).addingTimeInterval(86_400 + 1)))
+private func untilMidnight<E: TimelineEntry>(_ entry: E, retry: Bool = false) -> Timeline<E> {
+    // Again at midnight, for the new day's empty box. A failed read (the database busy or briefly out
+    // of reach, as right after an app update) tries again in a minute instead of showing "empty" all day.
+    let next = retry ? Date().addingTimeInterval(60) : Calendar.current.startOfDay(for: Date()).addingTimeInterval(86_400 + 1)
+    return Timeline(entries: [entry], policy: .after(next))
 }
+
+/// One read of the shared database; nil when it couldn't be opened or read (not "nothing there").
+private func readShared<T: Sendable>(_ fetch: @escaping @Sendable (Database) throws -> T) async -> T? {
+    do {
+        let store = try HabitStore(path: Shared.databasePath)
+        return try await store.db.read(fetch)
+    } catch {
+        widgetLog.error("shared database read failed: \(String(describing: error), privacy: .public)")
+        return nil
+    }
+}
+
+private let widgetLog = Logger(subsystem: "app.habitdots.widget", category: "data")
 
 // ---- One habit ------------------------------------------------------------------------------------
 
@@ -129,18 +146,21 @@ struct HabitProvider: AppIntentTimelineProvider {
     func snapshot(for config: HabitWidgetConfig, in context: Context) async -> HabitEntry {
         context.isPreview ? placeholder(in: context) : await entry(config)
     }
-    func timeline(for config: HabitWidgetConfig, in context: Context) async -> Timeline<HabitEntry> { untilMidnight(await entry(config)) }
+    func timeline(for config: HabitWidgetConfig, in context: Context) async -> Timeline<HabitEntry> {
+        let (e, ok) = await read(config)
+        return untilMidnight(e, retry: !ok)
+    }
 
-    private func entry(_ config: HabitWidgetConfig) async -> HabitEntry {
+    private func entry(_ config: HabitWidgetConfig) async -> HabitEntry { await read(config).0 }
+
+    private func read(_ config: HabitWidgetConfig) async -> (HabitEntry, Bool) {
         let today = Day.today
-        var snap: HabitSnap?
-        if let store = Snapshot.store() {
-            snap = try? await store.db.read { db in
-                if let id = config.habit.flatMap({ Int64($0.id) }) { return try Snapshot.habit(db, id: id, today: today) }
-                return try Snapshot.habits(db, today: today).first
-            }
+        let id = config.habit.flatMap { Int64($0.id) }
+        let snap: HabitSnap?? = await readShared { db in
+            if let id { return try Snapshot.habit(db, id: id, today: today) }
+            return try Snapshot.habits(db, today: today).first
         }
-        return HabitEntry(date: Date(), today: today, habit: snap, config: config)
+        return (HabitEntry(date: Date(), today: today, habit: snap ?? nil, config: config), snap != nil)
     }
 }
 
@@ -246,11 +266,15 @@ struct ChecklistProvider: AppIntentTimelineProvider {
     func snapshot(for config: ChecklistConfig, in context: Context) async -> ChecklistEntry {
         context.isPreview ? placeholder(in: context) : await entry(config)
     }
-    func timeline(for config: ChecklistConfig, in context: Context) async -> Timeline<ChecklistEntry> { untilMidnight(await entry(config)) }
-    private func entry(_ config: ChecklistConfig) async -> ChecklistEntry {
+    func timeline(for config: ChecklistConfig, in context: Context) async -> Timeline<ChecklistEntry> {
+        let (e, ok) = await read(config)
+        return untilMidnight(e, retry: !ok)
+    }
+    private func entry(_ config: ChecklistConfig) async -> ChecklistEntry { await read(config).0 }
+    private func read(_ config: ChecklistConfig) async -> (ChecklistEntry, Bool) {
         let today = Day.today
-        let habits = (try? await Snapshot.store()?.db.read { try Snapshot.habits($0, today: today) }) ?? []
-        return ChecklistEntry(date: Date(), today: today, habits: habits ?? [], config: config)
+        let habits = await readShared { try Snapshot.habits($0, today: today) }
+        return (ChecklistEntry(date: Date(), today: today, habits: habits ?? [], config: config), habits != nil)
     }
 }
 
@@ -329,16 +353,21 @@ struct InboxProvider: AppIntentTimelineProvider {
     func snapshot(for config: InboxConfig, in context: Context) async -> InboxEntry {
         context.isPreview ? placeholder(in: context) : await entry(config)
     }
-    func timeline(for config: InboxConfig, in context: Context) async -> Timeline<InboxEntry> { untilMidnight(await entry(config)) }
-    private func entry(_ config: InboxConfig) async -> InboxEntry {
-        let all = ((try? await Snapshot.store()?.db.read { try HabitStore.openTasks(in: $0) }) ?? []) ?? []
+    func timeline(for config: InboxConfig, in context: Context) async -> Timeline<InboxEntry> {
+        let (e, ok) = await read(config)
+        return untilMidnight(e, retry: !ok)
+    }
+    private func entry(_ config: InboxConfig) async -> InboxEntry { await read(config).0 }
+    private func read(_ config: InboxConfig) async -> (InboxEntry, Bool) {
+        let open = await readShared { try HabitStore.openTasks(in: $0) }
+        let all = open ?? []
         let today = Day.today
         // One-off tasks only: the Inbox is for things done once; repeating ones live in the app (as on Android).
         let oneOff = all.filter { $0.repeat == nil }
         let tasks = config.show == .inbox ? oneOff : oneOff.filter { $0.dueDate.map { $0 <= today } == true }
         let done = config.doneToday.shown(plain: config.style == .plain)
-            ? ((try? await Snapshot.store()?.db.read { try Snapshot.doneToday($0, today: today) }) ?? []) ?? [] : []
-        return InboxEntry(date: Date(), today: today, tasks: tasks, done: done, config: config)
+            ? (await readShared { try Snapshot.doneToday($0, today: today) } ?? []) : []
+        return (InboxEntry(date: Date(), today: today, tasks: tasks, done: done, config: config), open != nil)
     }
 }
 
@@ -472,11 +501,12 @@ struct YearProvider: TimelineProvider {
     func getSnapshot(in context: Context, completion: @escaping (YearEntry) -> Void) {
         completion(context.isPreview ? placeholder(in: context) : entry())
     }
-    func getTimeline(in context: Context, completion: @escaping (Timeline<YearEntry>) -> Void) { completion(untilMidnight(entry())) }
-    private func entry() -> YearEntry {
-        let year = (try? Snapshot.store()?.db.read { try YearDots.load($0) }) ?? nil
-        return YearEntry(date: Date(), year: year ?? .sample())
+    func getTimeline(in context: Context, completion: @escaping (Timeline<YearEntry>) -> Void) {
+        let year = read()
+        completion(untilMidnight(YearEntry(date: Date(), year: year ?? .sample()), retry: year == nil))
     }
+    private func entry() -> YearEntry { YearEntry(date: Date(), year: read() ?? .sample()) }
+    private func read() -> YearDots? { (try? Snapshot.store()?.db.read { try YearDots.load($0) }) ?? nil }
 }
 
 /// iOS apps can't set the lock wallpaper, so the year comes to the lock screen as widgets: the dots
