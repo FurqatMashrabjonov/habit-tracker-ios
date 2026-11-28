@@ -375,12 +375,30 @@ struct HabitIconTile: View {
 /// Streak as a flame and a number.
 struct StreakLabel: View {
     let days: Int
+    @Environment(\.palette) private var palette
+    /// Bumped each time the streak grows: the flame jumps and lights up for a moment.
+    @State private var grew = 0
+    @State private var lit = false
     var body: some View {
         HStack(spacing: 3) {
             Image("Icons/ui-fire-fill").resizable().frame(width: 12.5, height: 12.5)
+                .foregroundStyle(lit ? palette.ink : palette.dim)
+                .keyframeAnimator(initialValue: 1.0, trigger: grew) { flame, k in
+                    flame.scaleEffect(k, anchor: .bottom)
+                } keyframes: { _ in
+                    CubicKeyframe(1.7, duration: 0.16)
+                    SpringKeyframe(1.0, duration: 0.5, spring: .bouncy(duration: 0.5, extraBounce: 0.25))
+                }
             Text("\(days)").contentTransition(.numericText(value: Double(days)))
+                .foregroundStyle(lit ? palette.ink : palette.dim)
         }
         .animation(.default, value: days)
+        .onChange(of: days) { old, new in
+            guard new > old else { return }
+            grew += 1
+            withAnimation(.easeOut(duration: 0.15)) { lit = true }
+            withAnimation(.easeIn(duration: 0.5).delay(0.7)) { lit = false }
+        }
     }
 }
 
