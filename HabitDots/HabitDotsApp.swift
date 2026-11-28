@@ -49,7 +49,7 @@ struct HabitDotsApp: App {
                 #endif
                 await store.start()
             }
-            .sheet(isPresented: $store.paywall) { Paywall() }
+            .fullScreenCover(isPresented: $store.paywall) { Paywall().habitTheme(dark: theme.dark) }
         }
         .backgroundTask(.appRefresh(Refresh.id)) { await Refresh.run() }
     }

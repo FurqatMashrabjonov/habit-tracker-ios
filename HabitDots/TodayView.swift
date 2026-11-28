@@ -505,7 +505,7 @@ struct CardStylePicker: View {
         }
         .textCap()
         .presentationCornerRadius(Radius.sheet)
-        .sheet(isPresented: $paywall) { Paywall() }
+        .fullScreenCover(isPresented: $paywall) { Paywall() }
         .sensoryFeedback(.selection, trigger: cards)
     }
 

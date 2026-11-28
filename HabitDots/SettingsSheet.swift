@@ -86,7 +86,7 @@ struct SettingsSheet: View {
         .textCap()
         .presentationCornerRadius(Radius.sheet)
         .presentationBackground(palette.surfaceLow)
-        .sheet(isPresented: $paywall) { Paywall() }
+        .fullScreenCover(isPresented: $paywall) { Paywall() }
         .alert("No mail app", isPresented: $noMail) { Button("OK", role: .cancel) {} } message: {
             Text("Write to mashrabjonovfurqat@gmail.com from any mail app.")
         }
@@ -201,7 +201,7 @@ private struct TrashPage: View {
             FootNote(items.isEmpty ? "Nothing here. Deleted habits stay for 30 days." : "Tap a habit to bring it back with its whole history.")
         }
         .navigationTitle("Recently deleted")
-        .sheet(isPresented: $paywall) { Paywall() }
+        .fullScreenCover(isPresented: $paywall) { Paywall() }
         .task { items = (try? await model.store.trash()) ?? [] }
         .overlay(alignment: .bottom) {
             if let restored { Toast(text: "Restored “\(restored)”").task { try? await _Concurrency.Task.sleep(for: .seconds(2)); self.restored = nil } }
@@ -376,7 +376,7 @@ private struct ProCard: View {
             VStack(alignment: .leading, spacing: 4) {
                 ProBadge(owned: false, onDark: true)
                 Text("Get HabitDots Pro").font(Type.text(16, .bold)).foregroundStyle(Color(hex: 0xF2F2F0)).padding(.top, 6)
-                Text("Lock screen looks, widget looks, unlimited habits, check-in and sync.")
+                Text("Widget looks, unlimited habits, evening check-in and sync.")
                     .font(Type.bodySmall).foregroundStyle(Color(hex: 0x9B9B97))
                     .multilineTextAlignment(.leading)
             }
@@ -489,7 +489,7 @@ struct SyncPage: View {
         }
         .navigationTitle("Sync")
         .disabled(busy)
-        .sheet(isPresented: $paywall) { Paywall() }
+        .fullScreenCover(isPresented: $paywall) { Paywall() }
         .confirmationDialog("Delete your account?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) { act("Couldn't delete the account", "Account deleted") { try await sync.deleteAccount() } }
         } message: {

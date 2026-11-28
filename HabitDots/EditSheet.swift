@@ -146,7 +146,7 @@ struct EditSheet: View {
         .textCap()
         .presentationCornerRadius(Radius.sheet)
         .presentationBackground(palette.surfaceLow)
-        .sheet(isPresented: $paywall) { Paywall() }
+        .fullScreenCover(isPresented: $paywall) { Paywall() }
     }
 
     private func save() {
