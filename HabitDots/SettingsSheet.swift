@@ -22,11 +22,17 @@ struct SettingsSheet: View {
     var body: some View {
         NavigationStack {
             Page {
-                RowGroup {
-                    Row(label: "HabitDots Pro", icon: "ui-sparkle-fill", value: store.active ? "Active" : nil, chevron: !store.active) {
-                        if !store.active { paywall = true }
+                // Owned: one quiet row with the plan; the big dark card is for selling only.
+                if store.active {
+                    RowGroup {
+                        Row(label: "HabitDots Pro", icon: "ui-sparkle-fill", value: store.plan.map { $0 == Store.lifetime ? "Lifetime" : "Yearly" },
+                            chevron: false, pro: true) {}
                     }
-                    if Pro.debuggable {
+                } else {
+                    ProCard { paywall = true }
+                }
+                if Pro.debuggable {
+                    RowGroup {
                         Row(label: "Pretend Pro (debug)", chevron: false, checked: store.pretend) { store.pretend.toggle() }
                     }
                 }
@@ -38,18 +44,18 @@ struct SettingsSheet: View {
                     }
                     NavRow(label: "Recently deleted", icon: "ui-trash", value: "\(trash.count)") { TrashPage() }
                 }
-                // Pro: the label says so up front; without Pro a tap opens the paywall.
+                // Pro rows carry the Pro mark: solid while locked (a tap opens the paywall), outlined once owned.
                 RowGroup {
                     if store.active {
-                        NavRow(label: "Evening check-in", icon: "ui-bell", value: nudge ? ClockTime(secondOfDay: nudgeAt).description : "Off") { NudgePage() }
+                        NavRow(label: "Evening check-in", icon: "ui-bell", value: nudge ? ClockTime(secondOfDay: nudgeAt).description : "Off", pro: true) { NudgePage() }
                     } else {
-                        Row(label: "Evening check-in", icon: "ui-bell", value: "Pro") { paywall = true }
+                        Row(label: "Evening check-in", icon: "ui-bell", pro: false) { paywall = true }
                     }
                 }
                 GroupTitle("Data")
                 RowGroup {
                     if Sync.shared.available {
-                        NavRow(label: "Sync", icon: "ui-cloud", value: Sync.shared.email ?? "Off") { SyncPage() }
+                        NavRow(label: "Sync", icon: "ui-cloud", value: Sync.shared.email ?? "Off", pro: store.active) { SyncPage() }
                     }
                     NavRow(label: "Backup & restore", icon: "ui-database") { DataPage() }
                 }
@@ -323,8 +329,10 @@ struct Row: View {
     var value: String? = nil
     var chevron = true
     var checked = false
+    /// The Pro mark: nil for a free row, false while locked, true once owned.
+    var pro: Bool? = nil
     let action: () -> Void
-    var body: some View { Button(action: action) { RowLabel(label: label, icon: icon, value: value, chevron: chevron, checked: checked) }.buttonStyle(RowPress()) }
+    var body: some View { Button(action: action) { RowLabel(label: label, icon: icon, value: value, chevron: chevron, checked: checked, pro: pro) }.buttonStyle(RowPress()) }
 }
 
 /// A row that pushes a page.
@@ -332,9 +340,53 @@ struct NavRow<Destination: View>: View {
     let label: String
     var icon: String? = nil
     var value: String? = nil
+    var pro: Bool? = nil
     @ViewBuilder let destination: () -> Destination
     var body: some View {
-        NavigationLink(destination: destination) { RowLabel(label: label, icon: icon, value: value, chevron: true, checked: false) }.buttonStyle(RowPress())
+        NavigationLink(destination: destination) { RowLabel(label: label, icon: icon, value: value, chevron: true, checked: false, pro: pro) }.buttonStyle(RowPress())
+    }
+}
+
+/// The Pro mark: solid with a sparkle while locked, outlined once owned.
+struct ProBadge: View {
+    let owned: Bool
+    var onDark = false
+    @Environment(\.palette) private var palette
+    var body: some View {
+        let ink = onDark ? Color(hex: 0xF2F2F0) : palette.ink
+        let paper = onDark ? Color(hex: 0x111111) : palette.background
+        HStack(spacing: 4) {
+            if !owned { Image("Icons/ui-sparkle-fill").resizable().frame(width: 10, height: 10) }
+            Text("PRO").font(Type.text(11, .bold))
+        }
+        .foregroundStyle(owned ? ink : paper)
+        .padding(.horizontal, 8).padding(.vertical, 4)
+        .background { if !owned { Capsule().fill(ink) } }
+        .overlay { if owned { Capsule().stroke(ink, lineWidth: 1) } }
+        .accessibilityLabel(owned ? "Pro" : "Pro, locked")
+    }
+}
+
+/// The top of Settings without Pro: a dark card that opens the paywall.
+private struct ProCard: View {
+    let onTap: () -> Void
+    @Environment(\.palette) private var palette
+    var body: some View {
+        Button(action: onTap) {
+            VStack(alignment: .leading, spacing: 4) {
+                ProBadge(owned: false, onDark: true)
+                Text("Get HabitDots Pro").font(Type.text(16, .bold)).foregroundStyle(Color(hex: 0xF2F2F0)).padding(.top, 6)
+                Text("Lock screen looks, widget looks, unlimited habits, check-in and sync.")
+                    .font(Type.bodySmall).foregroundStyle(Color(hex: 0x9B9B97))
+                    .multilineTextAlignment(.leading)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .background(Color(hex: 0x0E0E0E), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            // On the dark theme the card sits on near-black: a faint edge keeps it a card.
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(palette.softBorder, lineWidth: 1))
+        }
+        .buttonStyle(RowPress())
     }
 }
 
@@ -344,6 +396,7 @@ struct RowLabel: View {
     let value: String?
     let chevron: Bool
     let checked: Bool
+    var pro: Bool? = nil
     @Environment(\.palette) private var palette
     var body: some View {
         HStack(spacing: 14) {
@@ -353,6 +406,7 @@ struct RowLabel: View {
                     .background(palette.tile, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
             }
             Text(label).font(Type.bodyLarge).foregroundStyle(palette.ink).lineLimit(1).layoutPriority(1)
+            if let pro { ProBadge(owned: pro).layoutPriority(1) }
             Spacer(minLength: 8)
             // A long value (an email) truncates instead of squeezing the label.
             if let value { Text(value).font(Type.bodyMedium).foregroundStyle(palette.dim).lineLimit(1) }
