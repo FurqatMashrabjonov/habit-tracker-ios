@@ -11,6 +11,9 @@ public final class HabitStore: Sendable {
     public init(path: String?) throws {
         var config = Configuration()
         config.foreignKeysEnabled = true
+        // The app and several widget timelines (all reloaded at once after an install or update) open
+        // this file together: wait for a lock instead of failing at once with "database is locked".
+        config.busyMode = .timeout(5)
         // nil (tests): a throwaway file, since a pool needs WAL and WAL needs a real file.
         let file = path ?? FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".db").path
         db = try DatabasePool(path: file, configuration: config)
