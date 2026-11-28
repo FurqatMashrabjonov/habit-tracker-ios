@@ -39,6 +39,7 @@ struct SettingsSheet: View {
                 GroupTitle("App")
                 RowGroup {
                     NavRow(label: "Appearance", icon: "ui-palette-line", value: theme.label) { AppearancePage() }
+                    NavRow(label: "Lock screen", icon: "ui-calendar-blank", value: "Year in dots") { LockScreenPage() }
                     NavRow(label: "Archive", icon: "ui-archive", value: "\(archived.count)") {
                         ArchivedPage(archived: archived, onUnarchive: unarchive)
                     }

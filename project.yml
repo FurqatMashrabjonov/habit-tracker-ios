@@ -78,6 +78,7 @@ targets:
         UIAppFonts: &fonts
           - DotGothic16-Regular.ttf
           - VT323-Regular.ttf
+        NSPhotoLibraryAddUsageDescription: Saves your Year in dots picture to Photos, to set as your lock screen.
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         ITSAppUsesNonExemptEncryption: false
