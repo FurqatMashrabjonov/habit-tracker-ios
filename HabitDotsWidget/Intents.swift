@@ -22,8 +22,8 @@ struct ToggleHabit: AppIntent {
             guard let t = try Tracker.fetchOne(db, key: key) else { return }
             try HabitStore.quick(in: db, t, id: key, on: .today)
         }
-        // Every widget, not just the tapped one: the checklist and a single-habit widget show the same day.
-        WidgetCenter.shared.reloadAllTimelines()
+        // Every widget that shows habits, not just the tapped one: the checklist, a single habit and the year show the same day.
+        for kind in ["habit", "checklist", "year"] { WidgetCenter.shared.reloadTimelines(ofKind: kind) }
         await Nudge.refreshToday(store)
         return .result()
     }
@@ -44,8 +44,8 @@ struct CompleteTask: AppIntent {
         if let task = try await store.db.read({ try Task.fetchOne($0, key: key) }), !task.done {
             try await store.complete(task, today: .today)
         }
-        // Every widget, not just the tapped one: the checklist and a single-habit widget show the same day.
-        WidgetCenter.shared.reloadAllTimelines()
+        // Only the Inbox widgets show tasks.
+        WidgetCenter.shared.reloadTimelines(ofKind: "inbox")
         return .result()
     }
 }

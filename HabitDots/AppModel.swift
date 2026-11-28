@@ -26,9 +26,9 @@ struct HabitRow: Identifiable, Equatable, Sendable {
 @Observable
 final class AppModel {
     private(set) var store: HabitStore
-    private(set) var rows: [HabitRow]? = nil { didSet { remindersChanged(); milestone(after: oldValue) } }
+    private(set) var rows: [HabitRow]? = nil { didSet { remindersChanged(.habits); milestone(after: oldValue) } }
     private(set) var today = Day.today
-    private(set) var tasks: [Task] = [] { didSet { remindersChanged() } }
+    private(set) var tasks: [Task] = [] { didSet { remindersChanged(.tasks) } }
     /// The Inbox history: one-off tasks done, newest first, a page at a time, and how many there are.
     private(set) var doneTasks: [Task] = []
     private(set) var doneCount = 0
@@ -47,15 +47,23 @@ final class AppModel {
     /// The one model, also reached by notification actions.
     static let shared = AppModel(store: try! HabitStore(path: databasePath))
 
+    enum Change { case habits, tasks }
+    /// What changed since the last refresh: only the widgets that show it are redrawn (as Android 1.2.1).
+    private var pending: Set<Change> = []
+
     /// Any change to habits, days or tasks reschedules the reminders, once the burst of writes settles.
-    func remindersChanged() {
+    /// nil: only the reminders changed (the evening check-in), no widget shows them.
+    func remindersChanged(_ change: Change? = nil) {
+        if let change { pending.insert(change) }
         reminderJob?.cancel()
         let store = store, day = today
         reminderJob = _Concurrency.Task {
             try? await _Concurrency.Task.sleep(for: .milliseconds(500))
             guard !_Concurrency.Task.isCancelled else { return }
             await Reminders.rebuild(store, today: day)
-            WidgetCenter.shared.reloadAllTimelines()
+            let changed = pending
+            pending = []
+            for kind in Widgets.kinds(for: changed) { WidgetCenter.shared.reloadTimelines(ofKind: kind) }
             Sync.shared.request()
         }
     }
@@ -217,5 +225,14 @@ final class AppModel {
 
     func complete(_ t: Tracker, on day: Day) {
         _Concurrency.Task { try? await store.complete(t, on: day) }
+    }
+}
+
+/// Widget kinds by what they draw.
+enum Widgets {
+    static let habitKinds = ["habit", "checklist", "year"]
+    static let taskKinds = ["inbox"]
+    static func kinds(for changes: Set<AppModel.Change>) -> [String] {
+        (changes.contains(.habits) ? habitKinds : []) + (changes.contains(.tasks) ? taskKinds : [])
     }
 }
