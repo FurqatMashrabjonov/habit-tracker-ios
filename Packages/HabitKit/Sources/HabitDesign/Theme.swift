@@ -1,7 +1,7 @@
 import SwiftUI
 
 /*
- * Notion-like black and white, the same values as the Android app's Theme.kt: the phone may run in
+ * Notion-like black and white, as in the Android app's Theme.kt (dark here is true black): the phone may run in
  * grayscale, so nothing relies on hue. "Ink" is the one strong color; everything else is a gray.
  */
 public enum Ink {
@@ -10,10 +10,11 @@ public enum Ink {
         tile: Color(hex: 0xF1F1EF), tileHigh: Color(hex: 0xE9E9E7), dim: Color(hex: 0x6F6E69),
         outline: Color(hex: 0xD3D3D1), hairline: Color(hex: 0xEDEDEB), error: Color(hex: 0xD44C47)
     )
+    /// True black for OLED; cards one step up so they still stand off the page.
     public static let dark = Palette(
-        ink: Color(hex: 0xE3E2E0), onInk: Color(hex: 0x191919), background: Color(hex: 0x191919), surfaceLow: Color(hex: 0x1E1E1E),
-        tile: Color(hex: 0x2C2C2C), tileHigh: Color(hex: 0x373737), dim: Color(hex: 0x9B9A97),
-        outline: Color(hex: 0x474747), hairline: Color(hex: 0x2A2A2A), error: Color(hex: 0xE16259)
+        ink: Color(hex: 0xECEBE8), onInk: .black, background: .black, surfaceLow: Color(hex: 0x121212),
+        tile: Color(hex: 0x1F1F1F), tileHigh: Color(hex: 0x2A2A2A), dim: Color(hex: 0x9B9A97),
+        outline: Color(hex: 0x3A3A3A), hairline: Color(hex: 0x222222), error: Color(hex: 0xE16259)
     )
 }
 
