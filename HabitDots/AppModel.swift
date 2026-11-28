@@ -29,6 +29,12 @@ final class AppModel {
     private(set) var rows: [HabitRow]? = nil { didSet { remindersChanged(); milestone(after: oldValue) } }
     private(set) var today = Day.today
     private(set) var tasks: [Task] = [] { didSet { remindersChanged() } }
+    /// The Inbox history: one-off tasks done, newest first, a page at a time, and how many there are.
+    private(set) var doneTasks: [Task] = []
+    private(set) var doneCount = 0
+    private var doneLimit = AppModel.donePage { didSet { observeDone() } }
+    private static let donePage = 30
+    private var doneObserver: _Concurrency.Task<Void, Never>?
     /// A habit to show on top of the home screen (a tapped reminder; later widgets and deep links).
     var openHabit: Int64?
     private var reminderJob: _Concurrency.Task<Void, Never>?
@@ -84,7 +90,22 @@ final class AppModel {
                 do { for try await t in store.observe({ try HabitStore.openTasks(in: $0) }) { self?.tasks = t } } catch {}
             },
         ]
+        observeDone()
     }
+
+    private func observeDone() {
+        doneObserver?.cancel()
+        let store = store, limit = doneLimit
+        doneObserver = _Concurrency.Task { [weak self] in
+            let query = store.observe { db in (try HabitStore.doneTasks(in: db, limit: limit), try HabitStore.doneTaskCount(in: db)) }
+            do { for try await (done, count) in query { self?.doneTasks = done; self?.doneCount = count } } catch {}
+        }
+    }
+
+    /// The end of the loaded history came into view: load the next page.
+    func moreDone() { if doneTasks.count >= doneLimit { doneLimit += Self.donePage } }
+
+    func reopen(_ task: Task) { _Concurrency.Task { try? await store.reopen(task) } }
 
     /// Replaces every habit, day and note with a backup file (from this app or the Android one).
     /// The current data is saved to the automatic backups first, so a wrong pick can be undone.
@@ -92,6 +113,7 @@ final class AppModel {
         guard HabitStore.isBackup(url) else { throw CocoaError(.fileReadCorruptFile) }
         try? Backups.save(store, kind: "before-restore")
         observers.forEach { $0.cancel() }
+        doneObserver?.cancel()
         try store.db.close()
         let path = Self.databasePath
         for suffix in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: path + suffix) }

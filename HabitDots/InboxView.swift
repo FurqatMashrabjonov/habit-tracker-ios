@@ -9,6 +9,7 @@ struct InboxView: View {
     var scrolled: Binding<Bool> = .constant(false)
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var palette
+    @SceneStorage("inbox.showDone") private var showDone = true
 
     var body: some View {
         let today = model.today
@@ -38,13 +39,77 @@ struct InboxView: View {
                     }
                     .edgeSettle()
                 }
+                if model.doneCount > 0 { history(today: today) }
             }
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 96)
             .animation(.spring(response: 0.4, dampingFraction: 0.85), value: tasks.map(\.id))
+            .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.doneTasks.map(\.id))
         }
         .scrollIndicators(.hidden)
         .softScrollEdges()
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 12 } action: { _, now in scrolled.wrappedValue = now }
+    }
+}
+
+extension InboxView {
+    /// What's been done, by day, at the bottom; older days load as they scroll into view.
+    @ViewBuilder
+    func history(today: Day) -> some View {
+        Button { withAnimation(.snappy) { showDone.toggle() } } label: {
+            HStack {
+                Text("Done · \(model.doneCount)").font(Type.titleMedium)
+                Spacer()
+                Image("Icons/ui-caret-down").resizable().frame(width: 18, height: 18)
+                    .foregroundStyle(palette.dim)
+                    .rotationEffect(.degrees(showDone ? 0 : -90))
+            }
+            .padding(.top, 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(showDone ? .isSelected : [])
+        if showDone {
+            let days = Dictionary(grouping: model.doneTasks) { Day.from(millis: $0.completedAt ?? 0) }
+            ForEach(days.keys.sorted(by: >), id: \.self) { day in
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(Words.longDate(day, today: today)).font(Type.labelLarge).foregroundStyle(palette.dim)
+                    VStack(spacing: 0) {
+                        ForEach(Array((days[day] ?? []).enumerated()), id: \.element.id) { i, task in
+                            if i > 0 { Divider().overlay(palette.hairline).padding(.leading, 52) }
+                            DoneRow(task: task, onReopen: { model.reopen(task) }, onOpen: { onOpen(task) })
+                        }
+                    }
+                    .padding(.vertical, 4)
+                    .background(palette.background, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: Radius.small, style: .continuous).stroke(palette.softBorder, lineWidth: 1))
+                }
+                .transition(.opacity)
+            }
+            // The end of what's loaded came into view: load the next page.
+            if model.doneTasks.count < model.doneCount {
+                Color.clear.frame(height: 1).onAppear { model.moreDone() }.id(model.doneTasks.count)
+            }
+        }
+    }
+}
+
+/// A done task in the history: struck through; its filled check takes it back to the Inbox.
+struct DoneRow: View {
+    let task: Task
+    let onReopen: () -> Void
+    let onOpen: () -> Void
+    @Environment(\.palette) private var palette
+    var body: some View {
+        HStack(spacing: 12) {
+            CheckButton(done: true, size: 28, onTap: onReopen)
+                .opacity(0.5)
+                .accessibilityLabel("Not done: \(task.title)")
+            Text(task.title).font(Type.bodyLarge).foregroundStyle(palette.dim).strikethrough().lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onOpen)
     }
 }
 

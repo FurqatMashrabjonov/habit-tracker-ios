@@ -183,6 +183,24 @@ public final class HabitStore: Sendable {
         try Task.fetchAll(db, sql: "SELECT * FROM task WHERE done = 0 ORDER BY dueDate IS NULL, dueDate, dueTime IS NULL, dueTime, id")
     }
 
+    /// The Inbox's history: one-off tasks done, newest first, `limit` at a time.
+    public static func doneTasks(in db: Database, limit: Int) throws -> [Task] {
+        try Task.fetchAll(db, sql: "SELECT * FROM task WHERE done = 1 AND `repeat` IS NULL ORDER BY completedAt DESC LIMIT ?", arguments: [limit])
+    }
+
+    public static func doneTaskCount(in db: Database) throws -> Int {
+        try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM task WHERE done = 1 AND `repeat` IS NULL") ?? 0
+    }
+
+    /// Back from the history into the Inbox.
+    @discardableResult
+    public func reopen(_ task: Task) async throws -> Task {
+        var t = task
+        t.done = false
+        t.completedAt = nil
+        return try await save(t)
+    }
+
     @discardableResult
     public func save(_ task: Task) async throws -> Task { try await db.write { var t = task; return try t.saved($0) } }
 
