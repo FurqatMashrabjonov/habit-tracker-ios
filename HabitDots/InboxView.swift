@@ -6,6 +6,7 @@ import HabitDomain
 /// Tasks next to the habits, as on Android: Overdue, Today, Upcoming and No date, each a soft card of rows.
 struct InboxView: View {
     let onOpen: (Task) -> Void
+    var scrolled: Binding<Bool> = .constant(false)
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var palette
 
@@ -43,6 +44,7 @@ struct InboxView: View {
         }
         .scrollIndicators(.hidden)
         .softScrollEdges()
+        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 12 } action: { _, now in scrolled.wrappedValue = now }
     }
 }
 

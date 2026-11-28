@@ -25,6 +25,10 @@ struct TodayView: View {
     /// A drag has entered a card. onDrag also runs for a long press that only opens the menu.
     @State private var moving = false
     @Namespace private var zoom
+    /// How far each list is scrolled: past a few points the big title folds into the button row.
+    @State private var habitsScrolled = false
+    @State private var inboxScrolled = false
+    private var folded: Bool { inbox ? inboxScrolled : habitsScrolled }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -74,7 +78,7 @@ struct TodayView: View {
                 ScrollView(.horizontal) {
                     HStack(spacing: 0) {
                         habits.frame(width: geo.size.width).id(0)
-                        InboxView { taskSheet = $0 }.frame(width: geo.size.width).id(1)
+                        InboxView(onOpen: { taskSheet = $0 }, scrolled: $inboxScrolled).frame(width: geo.size.width).id(1)
                     }
                     .scrollTargetLayout()
                 }
@@ -128,16 +132,26 @@ struct TodayView: View {
                 }
             }
             .padding(.vertical, 8)
+            .overlay {
+                // Folded: the title sits small between the buttons, as a large title does on iOS.
+                Text(inbox ? "Inbox" : "Habits").font(Type.titleMedium)
+                    .opacity(folded ? 1 : 0).offset(y: folded ? 0 : 8)
+                    .allowsHitTesting(false)
+            }
             HStack(spacing: 6) {
                 Text(inbox ? "Inbox" : "Habits")
                     .font(Type.titleLarge)
                     .contentTransition(.opacity)
                 Spacer()
             }
-            .frame(height: 48)
+            .frame(height: folded ? 0 : 48, alignment: .top)
+            .opacity(folded ? 0 : 1)
+            .scaleEffect(folded ? 0.85 : 1, anchor: .leading)
+            .clipped()
             .animation(.easeOut(duration: 0.22), value: inbox)
         }
         .padding(.horizontal, 16)
+        .animation(.spring(response: 0.35, dampingFraction: 0.9), value: folded)
     }
 
     private var habits: some View {
@@ -178,6 +192,7 @@ struct TodayView: View {
         }
         .scrollIndicators(.hidden)
         .softScrollEdges()
+        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 12 } action: { _, now in habitsScrolled = now }
         // A card let go between cards (not on one) still keeps its new place.
         // ponytail: one let go outside the list stays faded until the next drag; a drop there is rare.
         .onDrop(of: [.text], delegate: Reorder(target: -1, dragged: $dragged, moving: $moving, order: $order) { model.reorder($0) })
