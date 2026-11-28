@@ -124,9 +124,40 @@ enum InboxShowOption: String, AppEnum {
     ]
 }
 
+/// List: the card with checks. Plain: no card, open tasks in large type on the wallpaper (as on Android).
+enum InboxStyleOption: String, AppEnum {
+    case list, plain
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Style"
+    static let caseDisplayRepresentations: [InboxStyleOption: DisplayRepresentation] = [
+        .list: "List", .plain: "Plain",
+    ]
+}
+
+/// Today's done tasks: struck through until midnight, or gone. Auto shows them on Plain only.
+enum DoneTodayOption: String, AppEnum {
+    case auto, show, hide
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Done today"
+    static let caseDisplayRepresentations: [DoneTodayOption: DisplayRepresentation] = [
+        .auto: "Auto (Plain shows them)", .show: "Show, struck through", .hide: "Hide",
+    ]
+    func shown(plain: Bool) -> Bool { self == .auto ? plain : self == .show }
+}
+
+/// Plain's add button: a + above the words, a "+ New task" line under them, or none.
+enum AddButtonOption: String, AppEnum {
+    case top, bottom, off
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Add button"
+    static let caseDisplayRepresentations: [AddButtonOption: DisplayRepresentation] = [
+        .top: "Top", .bottom: "Bottom", .off: "Off",
+    ]
+}
+
 struct InboxConfig: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "Inbox"
     @Parameter(title: "Show", default: .inbox) var show: InboxShowOption
+    @Parameter(title: "Style", default: .list) var style: InboxStyleOption
+    @Parameter(title: "Done today", default: .auto) var doneToday: DoneTodayOption
+    @Parameter(title: "Add button (Plain)", default: .top) var addButton: AddButtonOption
     @Parameter(title: "Look", default: .auto) var look: WidgetLook
     @Parameter(title: "Dark text", default: false) var darkText: Bool
 }

@@ -318,6 +318,7 @@ struct InboxEntry: TimelineEntry {
     let date: Date
     let today: Day
     let tasks: [Task]
+    var done: [Task] = []
     let config: InboxConfig
 }
 
@@ -335,7 +336,9 @@ struct InboxProvider: AppIntentTimelineProvider {
         // One-off tasks only: the Inbox is for things done once; repeating ones live in the app (as on Android).
         let oneOff = all.filter { $0.repeat == nil }
         let tasks = config.show == .inbox ? oneOff : oneOff.filter { $0.dueDate.map { $0 <= today } == true }
-        return InboxEntry(date: Date(), today: today, tasks: tasks, config: config)
+        let done = config.doneToday.shown(plain: config.style == .plain)
+            ? ((try? await Snapshot.store()?.db.read { try Snapshot.doneToday($0, today: today) }) ?? []) ?? [] : []
+        return InboxEntry(date: Date(), today: today, tasks: tasks, done: done, config: config)
     }
 }
 
@@ -357,6 +360,10 @@ struct InboxWidgetView: View {
     private var family: WidgetFamily { size ?? widgetFamily }
 
     var body: some View {
+        if entry.config.style == .plain { PlainInbox(entry: entry, family: family) } else { list }
+    }
+
+    @ViewBuilder private var list: some View {
         let p = WidgetPalette.resolve(entry.config.look, darkText: entry.config.darkText, scheme: scheme)
         let limit = family == .systemLarge ? (p.receipt ? 7 : 8) : (p.receipt ? 2 : 3)
         let now = Calendar.current.dateComponents([.hour, .minute], from: Date())
@@ -389,10 +396,66 @@ struct InboxWidgetView: View {
                 }
                 .frame(maxHeight: 30)
             }
+            // Done today, struck through, in the room the open ones leave.
+            ForEach(entry.done.prefix(max(limit - entry.tasks.count, 0)), id: \.id) { t in
+                Text(t.title).font(p.font(14)).strikethrough().foregroundStyle(p.dim).lineLimit(1).frame(maxHeight: 30)
+            }
             Spacer(minLength: 0)
             LookFooter(p: p, text: (entry.tasks.count > limit ? "+\(entry.tasks.count - limit) MORE · " : "") + "OPEN \(entry.tasks.count)")
         }
         .widgetLook(p)
         .widgetURL(URL(string: "habitdots://inbox")!)
+    }
+}
+
+/// The plain Inbox: no card, open tasks then today's done ones struck through, in large type on the
+/// wallpaper. A tap on an open line completes it. As many lines as fit. iOS doesn't tell a widget its
+/// wallpaper's tone, so the words follow the "Dark text" setting.
+private struct PlainInbox: View {
+    let entry: InboxEntry
+    let family: WidgetFamily
+
+    var body: some View {
+        let dark = entry.config.darkText
+        let ink = dark ? Color(hex: 0x1F1E1B) : Color(hex: 0xF2F2F0)
+        let dim = ink.opacity(0.55)
+        let add = entry.config.addButton
+        let fit = (family == .systemLarge ? 9 : 4) - (add == .off ? 0 : 1)
+        let lines = (entry.tasks.map { ($0, false) } + entry.done.map { ($0, true) }).prefix(max(fit, 1))
+        VStack(alignment: .leading, spacing: 0) {
+            if add == .top {
+                HStack {
+                    Spacer()
+                    Link(destination: URL(string: "habitdots://add-task")!) {
+                        Image("Icons/ui-plus").resizable().frame(width: 18, height: 18)
+                            .frame(width: 30, height: 30).background(ink.opacity(dark ? 0.12 : 0.14), in: Circle())
+                    }
+                    .accessibilityLabel("Add task")
+                }
+            }
+            if lines.isEmpty {
+                Text(entry.config.show == .inbox ? "No tasks" : "All clear for today").font(.system(size: 18, weight: .medium)).foregroundStyle(dim)
+            }
+            ForEach(Array(lines), id: \.0.id) { t, isDone in
+                if isDone {
+                    line(t.title, color: dim, struck: true)
+                } else {
+                    Button(intent: CompleteTask(id: t.id ?? 0)) { line(t.title, color: ink, struck: false) }.buttonStyle(.plain)
+                }
+            }
+            if add == .bottom {
+                Link(destination: URL(string: "habitdots://add-task")!) { line("+  New task", color: dim, struck: false) }
+            }
+        }
+        .foregroundStyle(ink)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        // No card: the words sit right on the wallpaper.
+        .containerBackground(for: .widget) { Color.clear }
+        .widgetURL(URL(string: "habitdots://inbox")!)
+    }
+
+    private func line(_ text: String, color: Color, struck: Bool) -> some View {
+        Text(text).font(.system(size: 20, weight: .medium)).strikethrough(struck).foregroundStyle(color)
+            .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
     }
 }

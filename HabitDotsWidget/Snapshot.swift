@@ -62,6 +62,12 @@ enum Snapshot {
         )
     }
 
+    /// One-off tasks done today, newest first: the Inbox widget can keep them, struck through, until midnight.
+    static func doneToday(_ db: Database, today: Day) throws -> [Task] {
+        let since = Int64(today.start.timeIntervalSince1970 * 1000)
+        return try Task.fetchAll(db, sql: "SELECT * FROM task WHERE done = 1 AND `repeat` IS NULL AND completedAt >= ? ORDER BY completedAt DESC", arguments: [since])
+    }
+
     // ---- Examples for the widget gallery and placeholders ----
 
     static func sample(today: Day) -> [HabitSnap] {
