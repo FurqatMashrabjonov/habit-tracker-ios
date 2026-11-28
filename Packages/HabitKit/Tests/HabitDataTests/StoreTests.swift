@@ -105,6 +105,40 @@ import HabitDomain
     }
 
     /// A backup file written by the Android app opens here, and one we write opens there (same schema).
+    @Test func doneHistoryIsOneOffNewestFirst_andReopens() async throws {
+        let s = try store()
+        let older = try await s.complete(try await s.save(Task(title: "Older")), today: today)
+        let olderId = older.id!
+        try await s.db.write { try $0.execute(sql: "UPDATE task SET completedAt = completedAt - 86400000 WHERE id = ?", arguments: [olderId]) }
+        var newer = try await s.save(Task(title: "Newer"))
+        newer = try await s.complete(newer, today: today)
+        var repeating = Task(title: "Water plants")
+        repeating.repeat = Repeat.daily.encode()
+        repeating.dueDate = today
+        repeating.done = true // a repeating task never sits in the history
+        _ = try await s.save(repeating)
+
+        let done = try await s.db.read { try HabitStore.doneTasks(in: $0, limit: 30) }
+        #expect(done.map(\.title) == ["Newer", "Older"])
+        #expect(try await s.db.read { try HabitStore.doneTaskCount(in: $0) } == 2)
+        #expect(try await s.db.read { try HabitStore.doneTasks(in: $0, limit: 1) }.map(\.title) == ["Newer"])
+
+        let back = try await s.reopen(newer)
+        #expect(!back.done && back.completedAt == nil)
+        #expect(try await s.db.read { try HabitStore.openTasks(in: $0) }.map(\.title).contains("Newer"))
+        #expect(try await s.db.read { try HabitStore.doneTaskCount(in: $0) } == 1)
+    }
+
+    @Test func activeDaysCountsDistinctCheckedDays() async throws {
+        let s = try store()
+        let read = try await s.save(Tracker(name: "Read", icon: "book-open"))
+        let run = try await s.save(Tracker(name: "Run", icon: "person-simple-run"))
+        try await s.quick(read, on: today)
+        try await s.quick(run, on: today)
+        try await s.quick(read, on: today - 1)
+        #expect(try await s.activeDays() == 2)
+    }
+
     @Test func androidBackupFileOpens() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
