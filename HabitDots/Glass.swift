@@ -1,0 +1,42 @@
+import SwiftUI
+import HabitDesign
+
+/// Liquid Glass on iOS 26, the old flat look before it. The glass carries no colour of its own,
+/// so the app stays black and white; it only adds depth over the dots behind it.
+extension View {
+    /// A round glass button; `tint` fills it (the solid ink "+"), nil keeps it clear.
+    @ViewBuilder
+    func glassCircle(fallback: Color, tint: Color? = nil) -> some View {
+        if #available(iOS 26.0, *) {
+            if let tint { glassEffect(.regular.tint(tint).interactive(), in: Circle()) }
+            else { glassEffect(.regular.interactive(), in: Circle()) }
+        } else {
+            background(tint ?? fallback, in: Circle())
+        }
+    }
+
+    /// The floating Habits | Inbox pill.
+    @ViewBuilder
+    func glassCapsule(hairline: Color) -> some View {
+        if #available(iOS 26.0, *) {
+            glassEffect(.regular.interactive(), in: Capsule())
+        } else {
+            background(.ultraThinMaterial, in: Capsule())
+                .overlay(Capsule().stroke(hairline, lineWidth: 1))
+        }
+    }
+
+    /// Content scrolling under the header and the pill fades softly instead of being cut.
+    @ViewBuilder
+    func softScrollEdges() -> some View {
+        if #available(iOS 26.0, *) { scrollEdgeEffectStyle(.soft, for: .all) } else { self }
+    }
+
+    /// Cards settle back a little as they reach the top or bottom edge while scrolling, so the list
+    /// feels like it has depth instead of being cut off by the screen.
+    func edgeSettle() -> some View {
+        scrollTransition(.interactive, axis: .vertical) { view, phase in
+            view.scaleEffect(phase.isIdentity ? 1 : 0.95).opacity(phase.isIdentity ? 1 : 0.55)
+        }
+    }
+}

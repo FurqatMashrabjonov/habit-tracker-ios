@@ -20,9 +20,7 @@ struct InboxView: View {
         ].filter { !$0.1.isEmpty }
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
-                if tasks.isEmpty {
-                    Text("No tasks").font(Type.bodyMedium).foregroundStyle(palette.dim).frame(maxWidth: .infinity).padding(48)
-                }
+                if tasks.isEmpty { EmptyInbox() }
                 ForEach(groups, id: \.0) { title, items in
                     VStack(alignment: .leading, spacing: 8) {
                         Text(title).font(Type.titleMedium)
@@ -37,12 +35,36 @@ struct InboxView: View {
                         .background(palette.background, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: Radius.small, style: .continuous).stroke(palette.softBorder, lineWidth: 1))
                     }
+                    .edgeSettle()
                 }
             }
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 96)
             .animation(.spring(response: 0.4, dampingFraction: 0.85), value: tasks.map(\.id))
         }
         .scrollIndicators(.hidden)
+        .softScrollEdges()
+    }
+}
+
+/// An empty Inbox: a short row of done dots and one quiet line, instead of a bare "No tasks".
+struct EmptyInbox: View {
+    @Environment(\.palette) private var palette
+    var body: some View {
+        VStack(spacing: 14) {
+            HStack(spacing: 6) {
+                ForEach(0..<7, id: \.self) { i in
+                    Circle().fill(i < 6 ? palette.ink : palette.tint).frame(width: 10, height: 10)
+                }
+            }
+            .accessibilityHidden(true)
+            VStack(spacing: 4) {
+                Text("All clear").font(Type.titleMedium)
+                Text("Tap + to add something to do once.").font(Type.bodyMedium).foregroundStyle(palette.dim)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 72)
     }
 }
 

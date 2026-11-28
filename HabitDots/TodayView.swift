@@ -150,6 +150,7 @@ struct TodayView: View {
                         .contentShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
                         .onTapGesture { path.append(row.id) }
                         .contextMenu { menu(row) }
+                        .edgeSettle()
                         // VoiceOver: one element per card; activating opens it, the Check action marks today.
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel("\(row.tracker.name), \(row.streak) day streak")
@@ -176,6 +177,7 @@ struct TodayView: View {
             .animation(.spring(response: 0.4, dampingFraction: 0.8), value: sorted.map(\.id))
         }
         .scrollIndicators(.hidden)
+        .softScrollEdges()
         // A card let go between cards (not on one) still keeps its new place.
         // ponytail: one let go outside the list stays faded until the next drag; a drop there is rare.
         .onDrop(of: [.text], delegate: Reorder(target: -1, dragged: $dragged, moving: $moving, order: $order) { model.reorder($0) })
@@ -305,7 +307,7 @@ struct HabitCard: View {
                         if t.target > 1 { Text("  ·  \(min(row.todayCount, t.target))/\(t.target)").fixedSize() }
                         // The week count only where it reads as one number (a counted habit already shows x/N).
                         else if shown == .compact { Text("  ·  \(weekDone)/7 this week").fixedSize() }
-                        if let cue = t.cue, !cue.isEmpty { Text("  ·  \(cue)") }
+                        // The cue stays on the habit's page: the card keeps one quiet line of numbers.
                     }
                     .lineLimit(1)
                     .font(Type.bodySmall)
@@ -377,7 +379,7 @@ struct AddButton: View {
             Image("Icons/ui-plus").resizable().frame(width: 22, height: 22)
                 .foregroundStyle(palette.onInk)
                 .frame(width: 44, height: 44)
-                .background(palette.ink, in: Circle())
+                .glassCircle(fallback: palette.ink, tint: palette.ink)
         }
         .buttonStyle(Bouncy(scale: 0.88))
         .accessibilityLabel(label)
@@ -482,7 +484,7 @@ struct RoundIconButton: View {
             Image("Icons/\(icon)").resizable().frame(width: 22, height: 22)
                 .foregroundStyle(palette.ink)
                 .frame(width: 44, height: 44)
-                .background(palette.tile, in: Circle())
+                .glassCircle(fallback: palette.tile)
         }
         .buttonStyle(Bouncy(scale: 0.9))
         .accessibilityLabel(label)
@@ -514,14 +516,15 @@ struct Pill: View {
                 .animation(.spring(response: 0.35, dampingFraction: 0.7), value: inbox)
         }
         .padding(5)
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay(Capsule().stroke(palette.hairline, lineWidth: 1))
+        .glassCapsule(hairline: palette.hairline)
     }
 
     private func item(_ icon: String, _ label: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image("Icons/\(icon)").resizable().frame(width: 24, height: 24)
                 .foregroundStyle(selected ? palette.ink : palette.dim)
+                .scaleEffect(selected ? 1 : 0.88)
+                .animation(.spring(response: 0.3, dampingFraction: 0.45), value: selected)
                 .frame(width: 56, height: 44)
                 .contentShape(Capsule())
         }

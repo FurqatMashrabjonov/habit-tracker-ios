@@ -163,7 +163,7 @@ struct RoundIconLabel: View {
         Image("Icons/\(icon)").resizable().frame(width: 20, height: 20)
             .foregroundStyle(palette.ink)
             .frame(width: 40, height: 40)
-            .background(palette.tile, in: Circle())
+            .glassCircle(fallback: palette.tile)
             .opacity(enabled ? 1 : 0.35)
     }
 }
