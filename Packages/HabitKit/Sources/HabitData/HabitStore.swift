@@ -76,6 +76,11 @@ public final class HabitStore: Sendable {
                              arguments: [tracker.id, tracker.target, from, to]))
     }
 
+    /// Different days with anything checked, across all habits (asking for a review waits for 5).
+    public func activeDays() async throws -> Int {
+        try await db.read { try Int.fetchOne($0, sql: "SELECT COUNT(DISTINCT date) FROM entry WHERE value > 0") ?? 0 }
+    }
+
     public func setValue(_ value: Int, of trackerId: Int64, on date: Day) async throws {
         try await db.write { try Self.put(Entry(trackerId: trackerId, date: date, value: max(value, 0)), in: $0) }
     }

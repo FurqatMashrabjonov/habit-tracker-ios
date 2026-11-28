@@ -12,6 +12,7 @@ struct SettingsSheet: View {
     @Environment(\.palette) private var palette
     @AppStorage("theme") private var theme = ThemeMode.system
     @State private var store = Store.shared
+    @State private var noMail = false
     @State private var paywall = false
     @State private var archived: [Tracker] = []
     @State private var trash: [TrashedHabit] = []
@@ -54,6 +55,11 @@ struct SettingsSheet: View {
                 }
                 GroupTitle("About")
                 RowGroup {
+                    if let rate = AskReview.rateURL { Row(label: "Rate on the App Store") { UIApplication.shared.open(rate) } }
+                    Row(label: "Send feedback") {
+                        guard let mail = AskReview.feedbackURL else { return }
+                        UIApplication.shared.open(mail) { ok in if !ok { noMail = true } }
+                    }
                     Row(label: "Privacy policy") { open("https://habitdots-app.web.app/privacy") }
                     Row(label: "Terms of use") { open("https://habitdots-app.web.app/terms") }
                     NavRow(label: "Open-source licenses") { LicensesPage() }
@@ -75,6 +81,9 @@ struct SettingsSheet: View {
         .presentationCornerRadius(Radius.sheet)
         .presentationBackground(palette.surfaceLow)
         .sheet(isPresented: $paywall) { Paywall() }
+        .alert("No mail app", isPresented: $noMail) { Button("OK", role: .cancel) {} } message: {
+            Text("Write to mashrabjonovfurqat@gmail.com from any mail app.")
+        }
         .task { await load() }
     }
 

@@ -25,6 +25,8 @@ struct TodayView: View {
     /// A drag has entered a card. onDrag also runs for a long press that only opens the menu.
     @State private var moving = false
     @Namespace private var zoom
+    @Environment(\.requestReview) private var requestReview
+    @AppStorage("onboarded") private var onboarded = false
     /// How far each list is scrolled: past a few points the big title folds into the button row.
     @State private var habitsScrolled = false
     @State private var inboxScrolled = false
@@ -41,6 +43,8 @@ struct TodayView: View {
                         .navigationTransition(.zoom(sourceID: id, in: zoom))
                 }
         }
+        // After the first-run screens, once the habit has stuck: Apple's rating sheet, asked once.
+        .task(id: onboarded) { if onboarded { await AskReview.maybe(store: model.store, request: requestReview) } }
         .onOpenURL { url in
             // From widgets: habitdots://habit/<id>, habitdots://inbox, habitdots://add-task, habitdots://habits.
             switch url.host() {
