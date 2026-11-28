@@ -47,7 +47,9 @@ public enum Radius {
 /// SF Pro (the system face) at Material 3's sizes: the Android app's scale in iOS's own letters.
 public enum Type {
     public static func text(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        .system(size: size, weight: weight)
+        // The system face by name, as a custom font: unlike .system(size:), it grows with the phone's
+        // text size (relative to body), as Inter did; `.textCap()` still bounds it.
+        .custom(".AppleSystemUIFont", size: size, relativeTo: .body).weight(weight)
     }
     public static let displaySmall = text(36, .bold)
     public static let headlineMedium = text(28, .bold)
