@@ -1,5 +1,6 @@
 import Foundation
 #if os(iOS)
+import AVFoundation
 import CoreHaptics
 import UIKit
 #endif
@@ -26,10 +27,28 @@ public enum Haptics {
             CHHapticEventParameter(parameterID: .hapticSharpness, value: Float(sharpness)),
         ], relativeTime: at)
     }, parameters: [])
+
+    /// A 10 ms click (Kenney "Interface Sounds", CC0) with the done tap, as on Android. The ambient
+    /// category keeps it quiet when the ring/silent switch is on and never stops the user's music.
+    private static let player: AVAudioPlayer? = {
+        guard let url = Bundle.main.url(forResource: "done_tick", withExtension: "wav") else { return nil }
+        try? AVAudioSession.sharedInstance().setCategory(.ambient)
+        let p = try? AVAudioPlayer(contentsOf: url)
+        p?.volume = 0.8
+        p?.prepareToPlay()
+        return p
+    }()
+
+    private static func click() {
+        guard let player else { return }
+        player.currentTime = 0
+        player.play()
+    }
     #endif
 
     public static func done() {
         #if os(iOS)
+        click()
         if let engine, let snap, (try? engine.start()) != nil, let player = try? engine.makePlayer(with: snap), (try? player.start(atTime: 0)) != nil { return }
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         #endif
