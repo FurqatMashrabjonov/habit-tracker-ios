@@ -345,7 +345,7 @@ struct HabitCard: View {
                 // Name only still shows a week: seven tiny dots before the check.
                 if shown == .minimal { WeekStrip(data: row.progress, today: today, todayValue: todayCell).frame(width: 54) }
                 GeometryReader { geo in
-                    CheckButton(done: done, count: row.todayCount, target: t.target, size: 30) {
+                    CheckButton(done: done, count: row.todayCount, target: t.target, size: 40) {
                         if !done && row.todayCount + 1 >= t.target {
                             let f = geo.frame(in: .global)
                             confetti.fire(at: CGPoint(x: f.midX, y: f.midY))
@@ -353,7 +353,7 @@ struct HabitCard: View {
                         onToggle()
                     }
                 }
-                .frame(width: 30, height: 30)
+                .frame(width: 40, height: 40)
             }
             switch shown {
             case .wall: FitHeatmap(data: row.progress, today: today, targetCell: 15, todayValue: todayCell, labels: true)
@@ -595,3 +595,4 @@ struct EmptyHabits: View {
         .padding(.top, 24)
     }
 }
+
