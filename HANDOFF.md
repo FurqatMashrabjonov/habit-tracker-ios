@@ -1,6 +1,53 @@
-# HabitDots handoff — 2026-10-19
+# HabitDots handoff — updated 2026-12-02
 
 Where both apps stand, what was decided, and what comes next. Same file in both repos.
+
+## Read first: state on 2026-12-02 (iOS launch in progress)
+
+**Priority now: ship iOS to the App Store.** Target: submit for review by **Dec 15–17** (Apple review is slow Dec 18–25).
+
+### Apple account and App Store Connect
+- Apple Developer Program paid 2026-12-02. **Individual**, team **Furkatbek Mashrabjonov**, Team ID **`2M589S86TD`**, renews 2027-12-03. The user's Apple ID is also in an unrelated company team ("FINQ…"); always switch to the personal team on developer.apple.com / App Store Connect.
+- `project.yml` has `DEVELOPMENT_TEAM: 2M589S86TD`. Xcode is signed in; device builds: `xcodebuild … -destination 'id=00008140-000045581A33001C' -allowProvisioningUpdates -allowProvisioningDeviceRegistration -derivedDataPath build/device build`, then `xcrun devicectl device install app --device 00008140-000045581A33001C build/device/Build/Products/Debug-iphoneos/HabitDots.app`. Test phone: **iPhone 16 Pro Max** (iOS 27.2.1), registered, Developer Mode on.
+- App Store Connect app: **"HabitDots: Habit Tracker"**, Apple ID **6841895205**, bundle `app.habitdots`, SKU `habitdots-ios`, primary English (U.S.). Subtitle "Every day is a dot". Category Productivity / Health & Fitness. Age 4+. Content rights: none. Release type: **manual**.
+- Version 1.0 page filled from `AppStore/listing.md` (description updated: Apple+Google sync, Year in dots, Inbox order, Pro = unlimited habits / sync / widget looks / evening check-in), keywords, promo text, support+marketing URL `https://habitdots.app`, copyright, review contact (hello@habitdots.app), review notes, **7 screenshots** (the October raw captures resized to 6.3", 1206×2622) and **Build 1** attached.
+- App Privacy **published**: Email, Other User Content, User ID, Purchase History (linked, App Functionality); Crash Data (not linked). No tracking. Privacy URL `https://habitdots.app/privacy`.
+- TestFlight: build 1 (1.0) uploaded 2026-12-02 (`xcodebuild archive` + `-exportArchive` with `build/release/ExportOptions.plist`, destination upload). Internal group **"Team"** with the account holder invited.
+- **In-app purchases** (both have paywall review screenshot):
+  - Subscription group "HabitDots Pro" → **`pro_yearly`** 1 year, **$9.99**, 7-day free trial (intro offer, no end date), 174 regions (China mainland excluded).
+  - Non-consumable **`pro_lifetime`** **$19.99** (launch price; plan $24.99 later), 174 regions.
+  - iOS prices are intentionally higher than Play ($7.99 / $14.99→$19.99); user chose $9.99 / $19.99 on 2026-12-02. Regional prices are Apple's auto-equalization; Play-style PPP prices not done yet.
+- **Business**: Paid Apps Agreement accepted (status *Pending User Info* until bank + tax clear). Bank Uzum USD ••9001 (SWIFT UZUMUZ22) *processing*. W-8BEN submitted (no treaty claimed). Small Business Program application submitted.
+- **DSA (EU trader)**: NOT done. Phone verification of +998 99 484 35 07 failed. Apple Developer Support case **103031180931** asks for manual verification. Without it the app ships everywhere except the EU.
+
+### Blocking before "Add for Review"
+1. Paid Apps Agreement **Active** (wait for bank/tax).
+2. RevenueCat → HabitDots iOS → **In-app purchase key**: upload `SubscriptionKey_399BDL34HU.p8` (user has the file), Key ID `399BDL34HU`, Issuer ID `c23067b7-1897-479b-900d-7a100bffa6fa`. Save was rejected ("Credentials need attention") while the agreement is pending; retry after it's Active. RevenueCat iOS products show "Could not check" until then.
+3. TestFlight check on the iPhone: sandbox purchase (both plans), Sign in with Apple, widgets.
+4. Then Add for Review: version 1.0 + `pro_yearly` + `pro_lifetime` together.
+
+### Sign in with Apple (done 2026-12-02)
+- App Review 4.8: Google sign-in for sync requires Apple sign-in too. `HabitDots/Sync.swift` `AppleSignIn` (nonce + ASAuthorizationController → `OAuthProvider.appleCredential`), Apple's own button (`AppleSignInButton` in `SettingsSheet.swift`) on Settings › Sync and onboarding "Welcome back". Delete account re-auths with Apple and calls `revokeToken`.
+- Firebase `habitdots-app` (owner account `furqatmashrabjonov200@gmail.com`, not the Chrome default account): Apple provider **enabled**; OAuth code flow set (Services ID `app.habitdots`, team `2M589S86TD`, Sign in with Apple key). Entitlement `com.apple.developer.applesignin` in `project.yml`.
+
+### Shipped/changed this session
+- **Android 1.2.4** (versionCode 10) **sent for Google review** 2026-12-02: Inbox order menu (funnel button: Overdue first / Today first), app + both task widgets. 1.2.3 is live. Play payout: $23.48 for November, paid ~Dec 15 to Uzum ••9001.
+- **Feedback email** is `hello@habitdots.app` (Cloudflare Email Routing → Gmail) on both apps; privacy/terms links moved to `https://habitdots.app/…` (the old web.app URLs redirect there).
+- **Done click**: 10 ms click (Kenney Interface Sounds, CC0; `res/raw/done_tick.ogg`, iOS `HabitDots/done_tick.wav`) with the done haptic. iOS: `Haptics.done()` plays it (ambient session, silent switch respected). iOS widgets can't play sound or haptics (Apple limit). A "drop/burst" animation in iOS widgets was prototyped and rejected by the user.
+- **iOS habit check** on cards is 40pt (picked live on device).
+- **iOS parity with Android**: Inbox order menu (shared with the Inbox widget through `Shared.defaults` key `inboxTodayFirst`), feedback email, domain.
+- **Paywall after onboarding** (both platforms): a new user (picked habits) sees the paywall once ~0.6 s after onboarding ends; never inside onboarding, never for sign-in/backup restores or Pro owners. Debug rows: iOS Settings "Show paywall (debug)", "Replay onboarding (debug)"; Android "Replay onboarding (debug)".
+- Note: a synced Google account carries the real Play purchase into iOS through RevenueCat, so the owner sees "HabitDots Pro · Lifetime" (the row is intentionally inert). Use "Show paywall (debug)" or sign out of sync to test as free.
+
+### Android: uncommitted work pushed in the 2026-12-02 handoff commit, NOT yet tested on a device
+- Widget/notification checks now use the same click + snap as in-app (`Celebrate.play` → `tick` + `snap`; MediaPlayer fallback when the SoundPool isn't decoded yet); old `done.wav` chime removed.
+- Paywall after onboarding, Replay onboarding debug row, habitdots.app links.
+- Next Android release **1.2.5** after testing on the S22 (`app.habitdots.preview`). The user also wanted to consider a 40dp habit check on Android to match iOS (not done).
+
+### Next (user's plan)
+- More app work before/after launch, then **ideal App Store screenshots from templates** (Figma, black/white, big captions). Proposed slides: Every day is a dot / Check it off from your Home Screen / Your whole year on your Lock Screen / Watch the wall fill in / Small tasks next to your habits / Make your Home Screen yours / iPhone and Android, in sync. Capture fresh 1320×2868 raws from the simulator with `-demo`.
+- iOS-native extras for 1.1: App Intents → Action Button, Back Tap (via Shortcuts), Siri, Control Center/Lock Screen controls.
+- Customer who bought lifetime asked for Today-first order (shipped in Android 1.2.4) and a star-shaped check (declined, breaks minimalism). Reply email drafted in chat; send after 1.2.4 is live.
 
 ## Repos and environment
 
@@ -12,9 +59,9 @@ Where both apps stand, what was decided, and what comes next. Same file in both 
 | Build | `./gradlew :app:installDebug` | `xcodegen generate` then `xcodebuild -project HabitDots.xcodeproj -scheme HabitDots -destination 'platform=iOS Simulator,name=iPhone 17 Pro' build` |
 | Tests | `./gradlew :app:testDebugUnitTest` | `cd Packages/HabitKit && swift test` |
 
-- **Firebase project** `habitdots-app`: Auth (Google only), Firestore `users/{uid}/habits`, `months`; Crashlytics (crash logs only, release builds). No Analytics.
+- **Firebase project** `habitdots-app`: Auth (Google; Apple on iOS since 2026-12-02), Firestore `users/{uid}/habits`, `months`; Crashlytics (crash logs only, release builds). No Analytics.
 - **Gitignored secrets**: `app/google-services.json` (Android) and `HabitDots/GoogleService-Info.plist` (iOS). Both are present on this machine. The Android upload keystore is in `~/.config/habitdots/`.
-- **iOS signing**: `DEVELOPMENT_TEAM` is not set in `project.yml`; there is no Apple Developer account yet.
+- **iOS signing**: `DEVELOPMENT_TEAM: 2M589S86TD` (Apple Developer Program, individual, since 2026-12-02).
 - **Debug hooks**: iOS launch args `-demo`, `-paywall`, `-pretendPro YES|NO`, `-open <id>`, `-restore <path>`, `-settings`, `-inbox`, `-add`, `-onb <step>`. Android debug: Settings → "Pretend Pro".
 - **Installing a debug build beside the Play build** (Android): an init script that sets `applicationIdSuffix = '.preview'` on the debug build type gives `app.habitdots.preview` (its Firebase client exists in `google-services.json`). With `Pretend Pro` on and an account signed in, that build syncs to the real account: keep Pro off, or sign out, when loading test data.
 - Shared Room/GRDB schema: `tracker`, `entry` (value −1 = rest day), `task` (priority 1–4, 4 = none), `note`, `tombstone`, `trash`; `PRAGMA user_version = 8`. Backups restore across platforms (verified both ways, again on 2026-10-19).
