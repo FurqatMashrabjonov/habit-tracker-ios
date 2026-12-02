@@ -10,7 +10,7 @@ enum AskReview {
     private static let minActiveDays = 5
 
     /// The App Store's id for HabitDots, once the app exists there: the "Rate" row waits for it.
-    static let appStoreID: String? = nil
+    static let appStoreID: String? = "6841895205"
     static var rateURL: URL? { appStoreID.flatMap { URL(string: "https://apps.apple.com/app/id\($0)?action=write-review") } }
 
     @MainActor
