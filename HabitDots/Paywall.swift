@@ -57,8 +57,8 @@ struct Paywall: View {
     private var buyBar: some View {
         let trial = store.trialDays
         let ready = store.products[choice] != nil
-        let lifetime = store.price(Store.lifetime) ?? "$14.99"
-        let yearly = store.price(Store.yearly) ?? "$7.99"
+        let lifetime = store.price(Store.lifetime) ?? "$19.99"
+        let yearly = store.price(Store.yearly) ?? "$9.99"
         return VStack(spacing: 8) {
             HStack(spacing: 0) {
                 pill(Store.lifetime, "Lifetime · \(lifetime)", "Pay once")

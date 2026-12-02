@@ -29,10 +29,12 @@ HABITS
 WIDGETS
 • Habit, checklist and inbox widgets for the Home Screen
 • Check a habit right from the widget, without opening the app
+• Year in dots on the Lock Screen
 
 INBOX
 • Small tasks next to your habits: today, upcoming, overdue
 • Due dates, reminders, and repeats (daily, workdays, picked days, monthly)
+• Choose whether today or overdue comes first
 
 REMINDERS
 • One reminder per habit at the time you pick, skipped on days it's done or off
@@ -45,16 +47,16 @@ YOUR DATA STAYS YOURS
 
 HABITDOTS PRO
 • Unlimited habits (free covers 4)
-• Sync between iPhone and Android with Google sign-in
-• Statistics
-• Widget looks and compact habit cards
+• Sync between iPhone and Android with Apple or Google sign-in
+• Home Screen widget looks
+• Evening check-in: one quiet nudge when today is still open
 Pro is a yearly subscription with a free trial, or a one-time lifetime purchase. The subscription renews automatically unless cancelled at least 24 hours before the end of the period; manage it in Settings › Apple Account › Subscriptions.
 
 Terms: https://habitdots.app/terms
 Privacy: https://habitdots.app/privacy
 
 ## Category
-Primary: Health & Fitness. Secondary: Productivity.
+Primary: Productivity. Secondary: Health & Fitness. (Set in App Store Connect 2026-12-02.)
 
 ## Age rating
 4+ (no objectionable content in the questionnaire).
