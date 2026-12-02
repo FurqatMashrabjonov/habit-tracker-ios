@@ -131,6 +131,7 @@ struct TodayView: View {
                 Spacer()
                 // How the cards look sits by the list it changes, not three taps away in Settings.
                 if !inbox { CardStyleButton(sample: sorted.first).transition(.opacity) }
+                if inbox { InboxOrderButton().transition(.opacity) }
                 AddButton(label: inbox ? "New task" : "New habit") {
                     if inbox { var t = Task(title: ""); t.dueDate = model.today; taskSheet = t }
                     // A new habit past the free limit opens the paywall instead of the editor.

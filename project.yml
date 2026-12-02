@@ -42,6 +42,8 @@ targets:
       properties:
         # The widgets read the database and the Pro flag from this group (HabitData/Shared.swift).
         com.apple.security.application-groups: [group.app.habitdots]
+        # Sync offers Google sign-in, so App Review 4.8 needs Sign in with Apple beside it.
+        com.apple.developer.applesignin: [Default]
     dependencies:
       - package: HabitKit
         product: HabitDomain

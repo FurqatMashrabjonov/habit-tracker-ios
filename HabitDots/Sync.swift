@@ -4,6 +4,8 @@ import FirebaseAuth
 import FirebaseFirestore
 import FirebaseCrashlytics
 import GoogleSignIn
+import AuthenticationServices
+import CryptoKit
 import HabitData
 import HabitDomain
 
@@ -35,7 +37,14 @@ final class Sync {
         let settings = Firestore.firestore().settings
         settings.cacheSettings = MemoryCacheSettings() // the database is the offline copy
         Firestore.firestore().settings = settings
-        email = Auth.auth().currentUser?.email ?? (Auth.auth().currentUser != nil ? "Google Account" : nil)
+        email = Self.label(Auth.auth().currentUser)
+    }
+
+    /// What Settings shows for the account: its email, or the provider when Apple hides it.
+    private static func label(_ user: User?) -> String? {
+        guard let user else { return nil }
+        if let email = user.email { return email }
+        return user.providerData.contains { $0.providerID == "apple.com" } ? "Apple Account" : "Google Account"
     }
 
     var signedIn: Bool { available && Auth.auth().currentUser != nil }
@@ -154,7 +163,7 @@ final class Sync {
 
     private func signedIn(with credential: AuthCredential) async throws {
         let result = try await Auth.auth().signIn(with: credential)
-        email = result.user.email ?? "Google Account"
+        email = Self.label(result.user)
         // Deletes made while signed out stay on this phone; they must not wipe the account's copy.
         try await AppModel.shared.store.clearTombstones(upTo: .max)
         reset()
@@ -169,13 +178,27 @@ final class Sync {
     }
 
     /// Deletes the account and its cloud copy (App Store requires this in the app). Habits stay here.
-    /// Firebase only deletes after a fresh sign-in, so the user picks their Google account again.
+    /// Firebase only deletes after a fresh sign-in, so the user signs in with the same provider again;
+    /// an Apple account also has its token revoked, which App Review checks.
     func deleteAccount() async throws {
         guard let uid = Auth.auth().currentUser?.uid else { return }
-        try await Auth.auth().currentUser?.reauthenticate(with: googleCredential())
+        if Auth.auth().currentUser?.providerData.contains(where: { $0.providerID == "apple.com" }) == true {
+            let apple = try await AppleSignIn.authorize()
+            try await Auth.auth().currentUser?.reauthenticate(with: apple.credential)
+            if let code = apple.authorizationCode { try await Auth.auth().revokeToken(withAuthorizationCode: code) }
+        } else {
+            try await Auth.auth().currentUser?.reauthenticate(with: googleCredential())
+        }
         try await deleteCloudData(uid: uid)
         try await Auth.auth().currentUser?.delete()
         signOut()
+    }
+
+    // ---- Sign in with Apple (App Review 4.8: offered beside Google) -----------------------------------
+
+    /// Signs in with Apple from our own row; same merge as Google.
+    func signInWithApple() async throws {
+        try await signedIn(with: AppleSignIn.authorize().credential)
     }
 
     private func deleteCloudData(uid: String) async throws {
@@ -199,5 +222,61 @@ final class Sync {
         let result = try await GIDSignIn.sharedInstance.signIn(withPresenting: top)
         guard let idToken = result.user.idToken?.tokenString else { throw URLError(.userAuthenticationRequired) }
         return GoogleAuthProvider.credential(withIDToken: idToken, accessToken: result.user.accessToken.tokenString)
+    }
+}
+
+/// One Sign in with Apple request, awaited: a fresh nonce, the Apple sheet, then a Firebase credential.
+@MainActor
+private final class AppleSignIn: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
+    struct Result { let credential: AuthCredential; let authorizationCode: String? }
+
+    private var continuation: CheckedContinuation<ASAuthorizationAppleIDCredential, Error>?
+    private static var current: AppleSignIn? // kept alive while the sheet is up
+
+    static func authorize() async throws -> Result {
+        let nonce = randomNonce()
+        let request = ASAuthorizationAppleIDProvider().createRequest()
+        request.requestedScopes = [.email]
+        request.nonce = SHA256.hash(data: Data(nonce.utf8)).map { String(format: "%02x", $0) }.joined()
+        let me = AppleSignIn()
+        current = me
+        defer { current = nil }
+        let apple = try await withCheckedThrowingContinuation { c in
+            me.continuation = c
+            let controller = ASAuthorizationController(authorizationRequests: [request])
+            controller.delegate = me
+            controller.presentationContextProvider = me
+            controller.performRequests()
+        }
+        guard let token = apple.identityToken.flatMap({ String(data: $0, encoding: .utf8) }) else { throw URLError(.userAuthenticationRequired) }
+        let credential = OAuthProvider.appleCredential(withIDToken: token, rawNonce: nonce, fullName: apple.fullName)
+        return Result(credential: credential, authorizationCode: apple.authorizationCode.flatMap { String(data: $0, encoding: .utf8) })
+    }
+
+    nonisolated func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
+        MainActor.assumeIsolated {
+            if let apple = authorization.credential as? ASAuthorizationAppleIDCredential { continuation?.resume(returning: apple) }
+            else { continuation?.resume(throwing: URLError(.userAuthenticationRequired)) }
+            continuation = nil
+        }
+    }
+
+    nonisolated func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
+        MainActor.assumeIsolated {
+            continuation?.resume(throwing: error)
+            continuation = nil
+        }
+    }
+
+    nonisolated func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
+        MainActor.assumeIsolated {
+            UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first ?? ASPresentationAnchor()
+        }
+    }
+
+    private static func randomNonce(length: Int = 32) -> String {
+        let chars = Array("0123456789ABCDEFGHIJKLMNOPQRSTUVXYZabcdefghijklmnopqrstuvwxyz-._")
+        var rng = SystemRandomNumberGenerator()
+        return String((0..<length).map { _ in chars[Int(rng.next() % UInt64(chars.count))] })
     }
 }

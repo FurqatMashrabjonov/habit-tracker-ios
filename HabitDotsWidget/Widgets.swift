@@ -364,7 +364,10 @@ struct InboxProvider: AppIntentTimelineProvider {
         let today = Day.today
         // One-off tasks only: the Inbox is for things done once; repeating ones live in the app (as on Android).
         let oneOff = all.filter { $0.repeat == nil }
-        let tasks = config.show == .inbox ? oneOff : oneOff.filter { $0.dueDate.map { $0 <= today } == true }
+        let shown = config.show == .inbox ? oneOff : oneOff.filter { $0.dueDate.map { $0 <= today } == true }
+        // The app's Inbox order menu: today (and later) before overdue, when chosen.
+        let late = { (t: Task) in t.dueDate.map { $0 < today } == true }
+        let tasks = Shared.defaults.bool(forKey: "inboxTodayFirst") ? shown.filter { !late($0) } + shown.filter(late) : shown
         let done = config.doneToday.shown(plain: config.style == .plain)
             ? (await readShared { try Snapshot.doneToday($0, today: today) } ?? []) : []
         return (InboxEntry(date: Date(), today: today, tasks: tasks, done: done, config: config), open != nil)

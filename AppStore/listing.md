@@ -50,8 +50,8 @@ HABITDOTS PRO
 • Widget looks and compact habit cards
 Pro is a yearly subscription with a free trial, or a one-time lifetime purchase. The subscription renews automatically unless cancelled at least 24 hours before the end of the period; manage it in Settings › Apple Account › Subscriptions.
 
-Terms: https://habitdots-app.web.app/terms
-Privacy: https://habitdots-app.web.app/privacy
+Terms: https://habitdots.app/terms
+Privacy: https://habitdots.app/privacy
 
 ## Category
 Primary: Health & Fitness. Secondary: Productivity.
@@ -60,8 +60,8 @@ Primary: Health & Fitness. Secondary: Productivity.
 4+ (no objectionable content in the questionnaire).
 
 ## URLs
-- Support URL: https://habitdots-app.web.app
-- Privacy policy URL: https://habitdots-app.web.app/privacy
+- Support URL: https://habitdots.app
+- Privacy policy URL: https://habitdots.app/privacy
 
 ## App Privacy (nutrition labels)
 Nothing is collected unless the user signs in for sync (Pro). Then:

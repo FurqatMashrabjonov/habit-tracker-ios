@@ -39,7 +39,7 @@ enum AskReview {
     static var feedbackURL: URL? {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         let subject = "HabitDots feedback (\(version), iOS \(UIDevice.current.systemVersion))"
-        var c = URLComponents(string: "mailto:mashrabjonovfurqat@gmail.com")
+        var c = URLComponents(string: "mailto:hello@habitdots.app")
         c?.queryItems = [URLQueryItem(name: "subject", value: subject)]
         return c?.url
     }

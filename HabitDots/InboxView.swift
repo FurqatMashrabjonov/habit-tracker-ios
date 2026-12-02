@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 import HabitData
 import HabitDesign
 import HabitDomain
@@ -10,16 +11,18 @@ struct InboxView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var palette
     @SceneStorage("inbox.showDone") private var showDone = true
+    /// Shared with the Inbox widget, so both list in the same order (Android 1.2.4).
+    @AppStorage(InboxOrder.key, store: Shared.defaults) private var todayFirst = false
 
     var body: some View {
         let today = model.today
         let tasks = model.tasks
-        let groups: [(String, [Task])] = [
-            ("Overdue", tasks.filter { $0.dueDate.map { $0 < today } == true }),
-            ("Today", tasks.filter { $0.dueDate == today }),
+        let late = ("Overdue", tasks.filter { $0.dueDate.map { $0 < today } == true })
+        let now = ("Today", tasks.filter { $0.dueDate == today })
+        let groups: [(String, [Task])] = ((todayFirst ? [now, late] : [late, now]) + [
             ("Upcoming", tasks.filter { $0.dueDate.map { $0 > today } == true }),
             ("No date", tasks.filter { $0.dueDate == nil }),
-        ].filter { !$0.1.isEmpty }
+        ]).filter { !$0.1.isEmpty }
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
                 if tasks.isEmpty { EmptyInbox() }
@@ -327,3 +330,29 @@ private struct DateSheet: View {
 }
 
 extension Task: @retroactive Identifiable {}
+
+/// Whether today's tasks come before overdue ones, in the Inbox and its widget.
+enum InboxOrder {
+    static let key = "inboxTodayFirst"
+}
+
+/// The Inbox header's order menu, beside the add button where the card style button sits for habits.
+struct InboxOrderButton: View {
+    @AppStorage(InboxOrder.key, store: Shared.defaults) private var todayFirst = false
+    @Environment(\.palette) private var palette
+    var body: some View {
+        Menu {
+            Picker("Order", selection: $todayFirst) {
+                Text("Overdue first").tag(false)
+                Text("Today first").tag(true)
+            }
+        } label: {
+            Image("Icons/ui-funnel-simple").resizable().frame(width: 22, height: 22)
+                .foregroundStyle(palette.ink)
+                .frame(width: 44, height: 44)
+                .glassCircle(fallback: palette.tile)
+        }
+        .accessibilityLabel("Order")
+        .onChange(of: todayFirst) { WidgetCenter.shared.reloadTimelines(ofKind: "inbox") }
+    }
+}

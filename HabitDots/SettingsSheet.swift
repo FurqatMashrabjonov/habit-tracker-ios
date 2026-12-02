@@ -1,4 +1,5 @@
 import SwiftUI
+import AuthenticationServices
 import UniformTypeIdentifiers
 import HabitData
 import HabitDesign
@@ -34,6 +35,13 @@ struct SettingsSheet: View {
                 if Pro.debuggable {
                     RowGroup {
                         Row(label: "Pretend Pro (debug)", chevron: false, checked: store.pretend) { store.pretend.toggle() }
+                        // Runs onboarding again over the current data (its habits are added), then the paywall.
+                        // Opens the paywall even while Pro is active (a synced account can carry a real purchase).
+                        Row(label: "Show paywall (debug)", chevron: false) { paywall = true }
+                        Row(label: "Replay onboarding (debug)", chevron: false) {
+                            dismiss()
+                            UserDefaults.standard.set(false, forKey: "onboarded")
+                        }
                     }
                 }
                 GroupTitle("App")
@@ -67,8 +75,8 @@ struct SettingsSheet: View {
                         guard let mail = AskReview.feedbackURL else { return }
                         UIApplication.shared.open(mail) { ok in if !ok { noMail = true } }
                     }
-                    Row(label: "Privacy policy") { open("https://habitdots-app.web.app/privacy") }
-                    Row(label: "Terms of use") { open("https://habitdots-app.web.app/terms") }
+                    Row(label: "Privacy policy") { open("https://habitdots.app/privacy") }
+                    Row(label: "Terms of use") { open("https://habitdots.app/terms") }
                     NavRow(label: "Open-source licenses") { LicensesPage() }
                 }
                 Text("HabitDots \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
@@ -89,7 +97,7 @@ struct SettingsSheet: View {
         .presentationBackground(palette.surfaceLow)
         .fullScreenCover(isPresented: $paywall) { Paywall() }
         .alert("No mail app", isPresented: $noMail) { Button("OK", role: .cancel) {} } message: {
-            Text("Write to mashrabjonovfurqat@gmail.com from any mail app.")
+            Text("Write to hello@habitdots.app from any mail app.")
         }
         .task { await load() }
     }
@@ -460,6 +468,7 @@ struct SyncPage: View {
                      + (store.active ? "" : " Sync is part of Pro."))
                     .font(Type.bodyMedium).foregroundStyle(palette.dim).padding(.horizontal, 4).padding(.bottom, 12)
                 if store.active {
+                    AppleSignInButton { act("Couldn't sign in", "Signed in") { try await sync.signInWithApple() } }
                     RowGroup { Row(label: "Sign in with Google", icon: "ui-cloud", chevron: false) { act("Couldn't sign in", "Signed in") { try await sync.signInWithGoogle() } } }
                 } else {
                     RowGroup { Row(label: "Get Pro", icon: "ui-sparkle-fill") { paywall = true } }
@@ -534,5 +543,25 @@ private struct NudgePage: View {
         .sheet(isPresented: $picking) {
             TimeSheet(time: ClockTime(secondOfDay: at), title: "Evening check-in") { at = $0.secondOfDay; model.remindersChanged() }
         }
+    }
+}
+
+/// Apple's own button (App Review checks its look), in ink on the app's light or dark page. The tap
+/// runs our flow, so sign-in and the re-auth before deleting share one path.
+struct AppleSignInButton: View {
+    let action: () -> Void
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        SignInWithAppleButton(.signIn, onRequest: { _ in }, onCompletion: { _ in })
+            .signInWithAppleButtonStyle(scheme == .dark ? .white : .black)
+            .frame(height: 50)
+            .clipShape(RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+            .allowsHitTesting(false)
+            .overlay { Color.clear.contentShape(Rectangle()).onTapGesture(perform: action) }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Sign in with Apple")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { action() }
+            .padding(.bottom, 8)
     }
 }

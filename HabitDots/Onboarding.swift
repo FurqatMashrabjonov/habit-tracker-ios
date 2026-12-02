@@ -138,6 +138,11 @@ struct OnboardingView: View {
         if reminder != nil { Reminders.askPermission() }
         UserDefaults.standard.set(true, forKey: "onboarded")
         onDone()
+        // A new user (habits picked) sees Pro once, right after onboarding: never inside it, and never
+        // for someone coming back by sign-in or a backup, whose purchase returns by itself.
+        if !chosen.isEmpty && !Store.shared.active {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { Store.shared.paywall = true }
+        }
     }
 }
 
@@ -652,6 +657,7 @@ private struct Returning: View {
             // Straight to Google sign-in, no paywall: a returning Pro user's purchase comes back from
             // the App Store by itself and the habits follow (sync is Pro).
             if sync.available {
+                AppleSignInButton { signIn { try await sync.signInWithApple() } }
                 RowGroup { Row(label: "Sign in with Google", icon: "ui-cloud", chevron: false) { signIn { try await sync.signInWithGoogle() } } }
             }
             RowGroup { Row(label: "Restore a backup file", icon: "ui-database", chevron: false, action: onBackup) }

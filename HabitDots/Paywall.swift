@@ -29,8 +29,8 @@ struct Paywall: View {
                         Button("Restore purchase") {
                             _Concurrency.Task { message = await store.restore() ? "Pro restored" : "No purchase found for this Apple Account" }
                         }
-                        Link("Terms", destination: URL(string: "https://habitdots-app.web.app/terms")!)
-                        Link("Privacy", destination: URL(string: "https://habitdots-app.web.app/privacy")!)
+                        Link("Terms", destination: URL(string: "https://habitdots.app/terms")!)
+                        Link("Privacy", destination: URL(string: "https://habitdots.app/privacy")!)
                     }
                     .font(Type.labelLarge).foregroundStyle(palette.ink).frame(maxWidth: .infinity).padding(.top, 4)
                 }
