@@ -417,7 +417,7 @@ struct NoteSheet: View {
         }
         .presentationDetents([.medium, .large])
         .textCap()
-        .presentationCornerRadius(Radius.sheet)
+        .glassSheet(fallback: palette.surfaceLow) // the note sheet floats as glass at medium height
         .onAppear { text = initial; focused = true }
     }
 }

@@ -440,9 +440,9 @@ struct Toast: View {
     let text: String
     @Environment(\.palette) private var palette
     var body: some View {
-        Text(text).font(Type.labelLarge).foregroundStyle(palette.onInk)
+        Text(text).font(Type.labelLarge).foregroundStyle(glassInk(palette))
             .padding(.horizontal, 16).padding(.vertical, 12)
-            .background(palette.ink, in: Capsule())
+            .glassPanel(Capsule(), fallback: palette.ink)
             .padding(.bottom, 24)
             .transition(.move(edge: .bottom).combined(with: .opacity))
     }

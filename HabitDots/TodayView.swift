@@ -280,9 +280,9 @@ struct SnackBar: View {
             Spacer(minLength: 0)
             if let onUndo { Button("Undo", action: onUndo).font(Type.labelLarge) }
         }
-        .foregroundStyle(palette.onInk)
+        .foregroundStyle(glassInk(palette))
         .padding(.leading, 18).padding(.trailing, 14).padding(.vertical, 14)
-        .background(palette.ink, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+        .glassPanel(RoundedRectangle(cornerRadius: Radius.small, style: .continuous), fallback: palette.ink)
         .padding(.horizontal, 16)
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }

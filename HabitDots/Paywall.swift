@@ -155,7 +155,7 @@ private struct Carousel: View {
                 Button(action: onClose) {
                     Image("Icons/ui-x").resizable().frame(width: 18, height: 18)
                         .foregroundStyle(Color(hex: 0xF2F2F0))
-                        .frame(width: 36, height: 36).background(Color(hex: 0x2A2A2A), in: Circle())
+                        .frame(width: 36, height: 36).glassCircle(fallback: Color(hex: 0x2A2A2A))
                 }
                 .accessibilityLabel("Close")
             }

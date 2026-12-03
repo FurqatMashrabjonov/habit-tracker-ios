@@ -668,8 +668,7 @@ private struct Returning: View {
         .disabled(busy)
         .presentationDetents([.height(sync.available ? 360 : 290)])
         .textCap()
-        .presentationCornerRadius(Radius.sheet)
-        .presentationBackground(palette.background)
+        .glassSheet(fallback: palette.background) // iOS 26: floats as glass over onboarding
         .alert("Couldn't sign in", isPresented: $failed) { Button("OK") {} }
     }
 

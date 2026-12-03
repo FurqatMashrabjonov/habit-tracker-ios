@@ -26,6 +26,14 @@ extension View {
         }
     }
 
+    /// A floating message (undo snack, toast): glass over the page on iOS 26, solid ink before it.
+    /// Read the ink to write on it from `glassInk(_:)`.
+    @ViewBuilder
+    func glassPanel<S: Shape>(_ shape: S, fallback: Color) -> some View {
+        if #available(iOS 26.0, *) { glassEffect(.regular, in: shape) }
+        else { background(fallback, in: shape) }
+    }
+
     /// Content scrolling under the header and the pill fades softly instead of being cut.
     @ViewBuilder
     func softScrollEdges() -> some View {
@@ -53,4 +61,11 @@ extension View {
             .offset(y: landed ? 0 : 28)
             .animation(.spring(response: 0.55, dampingFraction: 0.82).delay(Double(order) * 0.07), value: landed)
     }
+}
+
+/// What to write on a `glassPanel`: the page's ink on glass (it shows the page through it),
+/// the inverse on the old solid ink panel.
+func glassInk(_ palette: Palette) -> Color {
+    if #available(iOS 26.0, *) { return palette.ink }
+    return palette.onInk
 }
