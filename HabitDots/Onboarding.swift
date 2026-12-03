@@ -488,7 +488,7 @@ private struct WidgetsStep: View {
     }
 
     var body: some View {
-        let p = WidgetPalette.resolve(.auto, darkText: false, scheme: scheme)
+        let p = WidgetPalette.resolve(.auto, scheme: scheme)
         ScrollView {
             VStack(spacing: 0) {
                 Title(title: "On your home screen", text: "No need to open the app.")
@@ -598,8 +598,7 @@ private struct SmallWidgetMock: View {
         .padding(12)
         .foregroundStyle(p.text)
         .frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading)
-        .background(p.background, in: RoundedRectangle(cornerRadius: p.receipt ? 4 : 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: p.receipt ? 4 : 22, style: .continuous).stroke(p.outlineCard ? p.text : .clear, lineWidth: 1))
+        .background(p.background, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 }
 
@@ -623,8 +622,7 @@ private struct ChecklistMock: View {
         }
         .padding(14)
         .foregroundStyle(p.text)
-        .background(p.background, in: RoundedRectangle(cornerRadius: p.receipt ? 4 : 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: p.receipt ? 4 : 22, style: .continuous).stroke(p.outlineCard ? p.text : .clear, lineWidth: 1))
+        .background(p.background, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .animation(.default, value: done)
     }
 

@@ -133,7 +133,6 @@ private struct ProFeature: Identifiable {
     var id: String { title }
 
     @MainActor static let all = [
-        ProFeature(title: "Home screen looks", note: "Widget looks and dot shapes", rowScale: 0.62, slideScale: 1.7) { AnyView(MiniLooks()) },
         ProFeature(title: "Unlimited habits", note: "As many walls as you like", rowScale: 0.62, slideScale: 1.6) { AnyView(MiniWall()) },
         ProFeature(title: "Evening check-in", note: "A nudge only when today is still open", rowScale: 0.62, slideScale: 1.5) { AnyView(MiniNudge()) },
         ProFeature(title: "Sync", note: "The same dots on every phone", rowScale: 0.7, slideScale: 1.9) { AnyView(MiniSync()) },
@@ -233,7 +232,6 @@ private struct FreeVsPro: View {
     private let rows: [(String, String, String)] = [
         ("Habits", "\(Store.freeHabits)", "∞"),
         ("Widgets, every size", "✓", "✓"),
-        ("Widget looks", "Paper", "8"),
         ("Reminders, Inbox, backup", "✓", "✓"),
         ("Evening check-in", "—", "✓"),
         ("Sync", "—", "✓"),
@@ -322,58 +320,6 @@ private struct MiniNudge: View {
             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(palette.softBorder, lineWidth: 1))
             .offset(y: -40 * (1 - e)).opacity(e)
         }
-    }
-}
-
-/// One tiny widget that changes its look every two seconds: Paper, Dot matrix, Outline, Receipt, E-ink.
-private struct MiniLooks: View {
-    private struct L { let bg: Color; let ink: Color; let off: Color; var round = false; var outline = false; var glow = false; var sharp = false }
-    private let looks = [
-        L(bg: .white, ink: Color(hex: 0x1F1E1B), off: Color(hex: 0xE6E5E1)),
-        L(bg: .black, ink: .white, off: Color(hex: 0x2A2A2D), round: true, glow: true),
-        L(bg: .white, ink: Color(hex: 0x1F1E1B), off: .clear, round: true, outline: true),
-        L(bg: Color(hex: 0xF4F4F2), ink: Color(hex: 0x262626), off: Color(hex: 0xDCDCD8), sharp: true),
-        L(bg: Color(hex: 0xECECEA), ink: Color(hex: 0x2B2B2B), off: Color(hex: 0xCFCFCC)),
-    ]
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 2)) { tl in
-            let i = Int(tl.date.timeIntervalSinceReferenceDate / 2) % looks.count
-            ZStack {
-                ForEach(Array(looks.enumerated()), id: \.offset) { k, l in
-                    widget(l).opacity(k == i ? 1 : 0).scaleEffect(k == i ? 1 : 0.94)
-                }
-            }
-            .animation(.easeInOut(duration: 0.5), value: i)
-        }
-    }
-    private func widget(_ l: L) -> some View {
-        let shape = RoundedRectangle(cornerRadius: l.sharp ? 3 : 8, style: .continuous)
-        // A medium widget: name and check on top, a month of dots (four weeks) under it.
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                RoundedRectangle(cornerRadius: 2).fill(l.ink).frame(width: 40, height: 5)
-                Spacer()
-                RoundedRectangle(cornerRadius: 3, style: .continuous).fill(l.ink).frame(width: 10, height: 10)
-            }
-            VStack(spacing: 2) {
-                ForEach(0..<4, id: \.self) { r in
-                    HStack(spacing: 2) {
-                        ForEach(0..<7, id: \.self) { c in
-                            let on = (r * 7 + c + 2) % 3 != 0
-                            let dot = RoundedRectangle(cornerRadius: l.round ? 2.5 : l.sharp ? 0 : 1.2, style: .continuous)
-                            ZStack {
-                                if l.outline && !on { dot.stroke(l.ink.opacity(0.45), lineWidth: 1) } else { dot.fill(on ? l.ink : l.off) }
-                                if l.glow && on { dot.stroke(l.ink.opacity(0.35), lineWidth: 2) }
-                            }
-                            .frame(width: 5, height: 5)
-                        }
-                    }
-                }
-            }
-        }
-        .padding(.horizontal, 8).padding(.vertical, 7).frame(width: 128, height: 72, alignment: .topLeading)
-        .background(l.bg, in: shape)
-        .overlay { if l.outline { shape.stroke(l.ink, lineWidth: 1) } }
     }
 }
 

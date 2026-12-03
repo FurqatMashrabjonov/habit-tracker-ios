@@ -1,8 +1,31 @@
-# HabitDots handoff — updated 2026-12-02
+# HabitDots handoff — updated 2026-12-03
 
 Where both apps stand, what was decided, and what comes next. Same file in both repos.
 
-## Read first: state on 2026-12-02 (iOS launch in progress)
+## Read first: state on 2026-12-03
+
+**Top priority: the iOS app, following `PLAN.md` in the iOS repo** (roadmap ordered by value; read it before starting anything). Shipping iOS 1.0 to the App Store stays the goal (submit by **Dec 15–17**).
+
+### Done on 2026-12-03 (iOS, pushed, tested by the user on the iPhone unless noted)
+- **Business**: Paid Apps Agreement, bank and tax are **Active**. RevenueCat In-app purchase key **valid** (Issuer ID was the missing field).
+- **Liquid Glass audit** + fixes (glass on controls only: toast, snack bar, sheets, paywall close); **tab pill liquid lens** (drag the selection like system tab bars, iOS 26).
+- **Widgets in Tinted / Clear Home Screens** (iOS 18/26 accented rendering): every widget reads `widgetRenderingMode`; in accented mode the look drops its colours to white + opacity steps; the done check's tick is cut out of the squircle (was invisible). Debug gallery: `-widgets <look> -accented`.
+- **Widget looks cut to three, all free**: Default (light/dark), E-ink, Paper (new: warm paper + grain, `Shared/Icons.xcassets/Grain`). Removed Terminal, Dot matrix, Outline, Receipt, Clear, Glass (Editorial was tried and removed). Paper keeps Receipt's stored raw value `receipt`; removed looks fall back to Default. Text colour simply follows light/dark (the "Dark text" setting is gone). Paywall: "Home screen looks" feature and its Free/Pro row removed. **Pro is now: unlimited habits, evening check-in, sync.** Android still has the old looks (not changed; iOS only by the user's decision).
+- **Dots option** on Habit and Checklist widgets (Auto / Square / Round / Pixel), like Android.
+- **Plain Inbox widget**: words start at the top (the "+" sits beside the first line); a tapped task is struck through in place, then drops to the done lines 0.5 s later (two-entry timeline, `inboxSettling` in `Shared.defaults`); a struck line is a button that reopens the task (fixes taps on done lines hitting the line above).
+- **Quick capture "Add to Inbox"** (free) — *built, not yet tested on the device*: `AddInboxTask` App Intent (asks "What to add?" in the system prompt, no app launch, `authenticationPolicy = .alwaysAllowed` for the lock screen), `HabitDotsShortcuts` (Siri / Spotlight / Shortcuts / Back Tap / Action Button "Shortcut"), `AddInboxControl` (Control Center, lock screen, Action Button "Controls").
+- `PLAN.md` written (iOS 26 / HIG / trends research, prioritized roadmap, widget plan).
+
+### Next, in order
+1. **Test quick capture** on the iPhone: Action Button (Controls → HabitDots "Add to Inbox", else Shortcut), Back Tap, locked phone, Siri. Then add a short "Put it on your Action Button" hint in Settings. Later: dates from text ("tomorrow …").
+2. **TestFlight check** (sandbox purchase of both plans, Sign in with Apple, widgets) — upload a new build **only when the user asks** (never upload unasked).
+3. **Add for Review**: version 1.0 + `pro_yearly` + `pro_lifetime`. Update the listing/screenshots text: Pro no longer includes widget looks.
+4. PLAN.md next items: interactive snippet (Today 2/4), Live Activity, signature checkbox (`numericText`), tab bar minimize on scroll, accessibility (Reduce Motion, Dynamic Type).
+5. App Store screenshots from templates (Figma), black/white.
+6. Android: decide whether to mirror the iOS look cut and free looks; release 1.2.5 after testing on the S22.
+7. DSA support case 103031180931; customer reply after Android 1.2.4 is live.
+
+## Earlier: state on 2026-12-02 (iOS launch in progress)
 
 **Priority now: ship iOS to the App Store.** Target: submit for review by **Dec 15–17** (Apple review is slow Dec 18–25).
 

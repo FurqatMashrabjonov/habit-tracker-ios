@@ -4,7 +4,7 @@ import FirebaseAuth
 import RevenueCat
 import HabitData
 
-/// HabitDots Pro: unlimited habits, evening check-in, home screen looks and sync. Free covers
+/// HabitDots Pro: unlimited habits, evening check-in and sync. Free covers
 /// everything else for good. Sold through RevenueCat on top of the App Store: `pro_yearly`
 /// (subscription with a free trial) or `pro_lifetime` (one-time), the same product ids as on Google
 /// Play. One entitlement, `pro`, shared with the Android app: the RevenueCat user is the Firebase
@@ -149,7 +149,7 @@ final class Store {
         }
     }
 
-    /// The widgets read Pro from the shared folder: their looks fall back to Paper/Night without it.
+    /// The widgets read Pro from the shared folder.
     private func publish() {
         if Shared.pro != active {
             Shared.pro = active

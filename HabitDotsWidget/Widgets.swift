@@ -19,72 +19,58 @@ struct WidgetPalette {
     /// The tick inside a done check: whatever reads on a solid `text` fill.
     let tick: Color
     let mono: Bool
-    let dots: DotShape
+    var dots: DotShape
     var ink: DotInk = .plain
-    /// A bundled font's PostScript name (Dot matrix, Receipt); nil for the system face or its monospace.
-    var fontName: String? = nil
-    /// The card: a thin ink border (Outline); a header line and sharp corners (Receipt).
-    var outlineCard = false
-    var receipt = false
+    /// Paper: a fine grain over the card.
+    var grain = false
 
-    /// Without Pro every widget falls back to the free look; its settings are kept.
-    static func resolve(_ look: WidgetLook, darkText: Bool, scheme: ColorScheme) -> WidgetPalette {
-        let look = look.pro && !Shared.pro ? .auto : look
+    /// `accented`: the Home Screen is Tinted or Clear (iOS 18/26). The system then drops the card and
+    /// draws content in two groups, white and the tint, keeping only opacity. So the look keeps its
+    /// shapes and type, and its colours become white at fixed opacities; done marks are accentable.
+    static func resolve(_ look: WidgetLook, scheme: ColorScheme, accented: Bool = false) -> WidgetPalette {
+        let p = colors(look, scheme: scheme)
+        guard accented else { return p }
+        return WidgetPalette(background: .clear, text: .white, dim: .white.opacity(0.6), tile: .white.opacity(0.16),
+                             tick: .clear, mono: p.mono, dots: p.dots, ink: p.ink)
+    }
+
+    private static func colors(_ look: WidgetLook, scheme: ColorScheme) -> WidgetPalette {
+        let dark = scheme == .dark
         switch look {
         case .auto:
-            let dark = scheme == .dark
             let p = dark ? Ink.dark : Ink.light
             return WidgetPalette(background: p.background, text: p.ink, dim: p.dim, tile: p.tile, tick: p.background, mono: false, dots: .square)
-        case .clear, .glass:
-            // iOS doesn't tell a widget its wallpaper's tone; dark text is the widget's own setting.
-            let text = darkText ? Color(hex: 0x1F1E1B) : Color(hex: 0xF2F2F0)
-            let dim = darkText ? Color(hex: 0x4E4C48) : Color(hex: 0xC9C8C4)
-            let bg: Color = look == .clear ? .clear : (darkText ? .white.opacity(0.5) : .black.opacity(0.5))
-            let tile = darkText ? Color.black.opacity(0.07) : Color.white.opacity(0.14)
-            return WidgetPalette(background: bg, text: text, dim: dim, tile: tile, tick: darkText ? .white : .black, mono: false, dots: .square)
-        case .terminal:
-            return WidgetPalette(background: .black, text: Color(hex: 0xD4D4D2), dim: Color(hex: 0x7A7A78), tile: Color(hex: 0x1C1C1C),
-                                 tick: .black, mono: true, dots: .pixel)
-        case .dotMatrix:
-            return WidgetPalette(background: .black, text: .white, dim: Color(hex: 0x8C8C8C), tile: Color(hex: 0x161617),
-                                 tick: .black, mono: false, dots: .round, ink: DotInk(glow: true), fontName: "DotGothic16-Regular")
         case .eink:
             return WidgetPalette(background: Color(hex: 0xECECEA), text: Color(hex: 0x2B2B2B), dim: Color(hex: 0x6E6E6E), tile: Color(hex: 0xDEDEDA),
                                  tick: Color(hex: 0xECECEA), mono: true, dots: .square)
-        case .outline:
-            return WidgetPalette(background: .white, text: Color(hex: 0x1F1E1B), dim: Color(hex: 0x6B6962), tile: Color(hex: 0xF0F0EC),
-                                 tick: .white, mono: false, dots: .round, ink: DotInk(outline: true), outlineCard: true)
-        case .receipt:
-            return WidgetPalette(background: Color(hex: 0xF4F4F2), text: Color(hex: 0x262626), dim: Color(hex: 0x7B7B78), tile: Color(hex: 0xE6E6E2),
-                                 tick: Color(hex: 0xF4F4F2), mono: false, dots: .pixel, fontName: "VT323-Regular", receipt: true)
+        case .paper:
+            return WidgetPalette(background: Color(hex: 0xF1ECE2), text: Color(hex: 0x2B2620), dim: Color(hex: 0x857D71), tile: Color(hex: 0xE4DDD0),
+                                 tick: Color(hex: 0xF1ECE2), mono: false, dots: .square, grain: true)
         }
     }
 
     func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        // Bundled display faces have one weight and sit smaller on the line, so they get a little more size.
-        if let fontName { return .custom(fontName, size: fontName == "VT323-Regular" ? size * 1.25 : size * 1.05) }
         return mono ? .system(size: size, weight: weight, design: .monospaced) : Type.text(size, weight)
+    }
+
+    /// The widget's own dot shape over the look's; nil keeps the look's.
+    func dots(_ shape: DotShape?) -> WidgetPalette { var p = self; if let shape { p.dots = shape }; return p }
+
+    /// The card: the look's colour, plus Paper's grain.
+    @ViewBuilder var card: some View {
+        ZStack {
+            background
+            if grain { Image("Grain").resizable(resizingMode: .tile) }
+        }
     }
 }
 
 private extension View {
     func widgetLook(_ p: WidgetPalette) -> some View {
-        foregroundStyle(p.text)
-            // Outline: a 1pt ink border that follows the system's own widget shape.
-            .containerBackground(for: .widget) {
-                ZStack { p.background; if p.outlineCard { ContainerRelativeShape().strokeBorder(p.text, lineWidth: 1) } }
-            }
+        foregroundStyle(p.text).containerBackground(for: .widget) { p.card }
     }
 }
 
-/// The Receipt look's dashed total line under a list; nothing for other looks.
-private struct LookFooter: View {
-    let p: WidgetPalette
-    let text: String
-    var body: some View {
-        if p.receipt { Text("- - - - - - - - - - - - - - - -  \(text)").font(p.font(9)).foregroundStyle(p.dim).lineLimit(1) }
-    }
-}
 
 private struct IconTile: View {
     let icon: String
@@ -177,12 +163,15 @@ struct HabitWidgetView: View {
     let entry: HabitEntry
     @Environment(\.colorScheme) private var scheme
     @Environment(\.widgetFamily) private var widgetFamily
+    @Environment(\.widgetRenderingMode) private var renderingMode
     /// Set by the debug gallery, which isn't a real widget.
     var size: WidgetFamily? = nil
+    /// Debug gallery only: draw as on a Tinted / Clear Home Screen.
+    var forceAccented = false
     private var family: WidgetFamily { size ?? widgetFamily }
 
     var body: some View {
-        let p = WidgetPalette.resolve(entry.config.look, darkText: entry.config.darkText, scheme: scheme)
+        let p = WidgetPalette.resolve(entry.config.look, scheme: scheme, accented: renderingMode == .accented || forceAccented).dots(entry.config.dots.shape)
         Group {
             if let h = entry.habit { content(h, p) } else {
                 Text("Add a habit in the app").font(p.font(12)).foregroundStyle(p.dim).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -291,15 +280,18 @@ struct ChecklistView: View {
     let entry: ChecklistEntry
     @Environment(\.colorScheme) private var scheme
     @Environment(\.widgetFamily) private var widgetFamily
+    @Environment(\.widgetRenderingMode) private var renderingMode
     /// Set by the debug gallery, which isn't a real widget.
     var size: WidgetFamily? = nil
+    /// Debug gallery only: draw as on a Tinted / Clear Home Screen.
+    var forceAccented = false
     private var family: WidgetFamily { size ?? widgetFamily }
 
     var body: some View {
-        let p = WidgetPalette.resolve(entry.config.look, darkText: entry.config.darkText, scheme: scheme)
+        let p = WidgetPalette.resolve(entry.config.look, scheme: scheme, accented: renderingMode == .accented || forceAccented).dots(entry.config.dots.shape)
         let rows = entry.config.rows
         let counted = entry.habits.filter { !$0.off || $0.done }
-        let limit = family == .systemLarge ? (p.receipt ? 7 : 8) : (p.receipt ? 2 : 3)
+        let limit = family == .systemLarge ? 8 : 3
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text("Today").font(p.font(15, .bold))
@@ -327,10 +319,9 @@ struct ChecklistView: View {
                 .opacity(h.off && !h.done ? 0.5 : 1)
             }
             Spacer(minLength: 0)
-            if entry.habits.count > limit && !p.receipt {
+            if entry.habits.count > limit {
                 Text("+\(entry.habits.count - limit) more").font(p.font(11)).foregroundStyle(p.dim)
             }
-            LookFooter(p: p, text: (entry.habits.count > limit ? "+\(entry.habits.count - limit) MORE · " : "") + "TOTAL \(counted.filter(\.done).count)/\(counted.count)")
         }
         .widgetLook(p)
     }
@@ -344,6 +335,8 @@ struct InboxEntry: TimelineEntry {
     let tasks: [Task]
     var done: [Task] = []
     let config: InboxConfig
+    /// Plain: the task just checked, still in its place and struck through, before it drops to the done lines.
+    var settling: Int64? = nil
 }
 
 struct InboxProvider: AppIntentTimelineProvider {
@@ -355,12 +348,29 @@ struct InboxProvider: AppIntentTimelineProvider {
     }
     func timeline(for config: InboxConfig, in context: Context) async -> Timeline<InboxEntry> {
         let (e, ok) = await read(config)
+        // Plain, right after a tap: first the line struck through where it was, then it drops to the done ones.
+        if config.style == .plain, let id = CompleteTask.settling(), let t = e.done.first(where: { $0.id == id }) {
+            var open = t; open.done = false
+            let (before, _) = await read(config, extra: open)
+            var first = before; first.done.removeAll { $0.id == id }; first.settling = id
+            let then = InboxEntry(date: Date().addingTimeInterval(0.5), today: e.today, tasks: e.tasks, done: e.done, config: config)
+            let next = Calendar.current.startOfDay(for: Date()).addingTimeInterval(86_400 + 1)
+            return Timeline(entries: [first, then], policy: .after(next))
+        }
         return untilMidnight(e, retry: !ok)
     }
     private func entry(_ config: InboxConfig) async -> InboxEntry { await read(config).0 }
-    private func read(_ config: InboxConfig) async -> (InboxEntry, Bool) {
+    /// `extra`: a task shown as if still open, placed where the database's order would put it.
+    private func read(_ config: InboxConfig, extra: Task? = nil) async -> (InboxEntry, Bool) {
         let open = await readShared { try HabitStore.openTasks(in: $0) }
-        let all = open ?? []
+        var all = open ?? []
+        if let extra {
+            // Same order as HabitStore.openTasks: dated first by day and time, then by id.
+            let key = { (t: Task) in (t.dueDate == nil ? 1 : 0, t.dueDate?.epochDay ?? 0, t.dueTime == nil ? 1 : 0, t.dueTime?.secondOfDay ?? 0, t.id ?? 0) }
+            let k = key(extra)
+            let at = all.firstIndex { key($0) > k } ?? all.count
+            all.insert(extra, at: at)
+        }
         let today = Day.today
         // One-off tasks only: the Inbox is for things done once; repeating ones live in the app (as on Android).
         let oneOff = all.filter { $0.repeat == nil }
@@ -387,8 +397,11 @@ struct InboxWidgetView: View {
     let entry: InboxEntry
     @Environment(\.colorScheme) private var scheme
     @Environment(\.widgetFamily) private var widgetFamily
+    @Environment(\.widgetRenderingMode) private var renderingMode
     /// Set by the debug gallery, which isn't a real widget.
     var size: WidgetFamily? = nil
+    /// Debug gallery only: draw as on a Tinted / Clear Home Screen.
+    var forceAccented = false
     private var family: WidgetFamily { size ?? widgetFamily }
 
     var body: some View {
@@ -396,8 +409,8 @@ struct InboxWidgetView: View {
     }
 
     @ViewBuilder private var list: some View {
-        let p = WidgetPalette.resolve(entry.config.look, darkText: entry.config.darkText, scheme: scheme)
-        let limit = family == .systemLarge ? (p.receipt ? 7 : 8) : (p.receipt ? 2 : 3)
+        let p = WidgetPalette.resolve(entry.config.look, scheme: scheme, accented: renderingMode == .accented || forceAccented)
+        let limit = family == .systemLarge ? 8 : 3
         let now = Calendar.current.dateComponents([.hour, .minute], from: Date())
         VStack(alignment: .leading, spacing: 6) {
             HStack {
@@ -433,7 +446,6 @@ struct InboxWidgetView: View {
                 Text(t.title).font(p.font(14)).strikethrough().foregroundStyle(p.dim).lineLimit(1).frame(maxHeight: 30)
             }
             Spacer(minLength: 0)
-            LookFooter(p: p, text: (entry.tasks.count > limit ? "+\(entry.tasks.count - limit) MORE · " : "") + "OPEN \(entry.tasks.count)")
         }
         .widgetLook(p)
         .widgetURL(URL(string: "habitdots://inbox")!)
@@ -442,35 +454,26 @@ struct InboxWidgetView: View {
 
 /// The plain Inbox: no card, open tasks then today's done ones struck through, in large type on the
 /// wallpaper. A tap on an open line completes it. As many lines as fit. iOS doesn't tell a widget its
-/// wallpaper's tone, so the words follow the "Dark text" setting.
+/// wallpaper's tone, so the words follow the phone's light / dark appearance.
 private struct PlainInbox: View {
     let entry: InboxEntry
     let family: WidgetFamily
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let dark = entry.config.darkText
+        let dark = scheme == .light // dark words in light mode
         let ink = dark ? Color(hex: 0x1F1E1B) : Color(hex: 0xF2F2F0)
         let dim = ink.opacity(0.55)
         let add = entry.config.addButton
-        let fit = (family == .systemLarge ? 9 : 4) - (add == .off ? 0 : 1)
+        let fit = (family == .systemLarge ? 9 : 4) - (add == .bottom ? 1 : 0) // top "+" no longer takes a row
         let lines = (entry.tasks.map { ($0, false) } + entry.done.map { ($0, true) }).prefix(max(fit, 1))
         VStack(alignment: .leading, spacing: 0) {
-            if add == .top {
-                HStack {
-                    Spacer()
-                    Link(destination: URL(string: "habitdots://add-task")!) {
-                        Image("Icons/ui-plus").resizable().frame(width: 18, height: 18)
-                            .frame(width: 30, height: 30).background(ink.opacity(dark ? 0.12 : 0.14), in: Circle())
-                    }
-                    .accessibilityLabel("Add task")
-                }
-            }
             if lines.isEmpty {
                 Text(entry.config.show == .inbox ? "No tasks" : "All clear for today").font(.system(size: 18, weight: .medium)).foregroundStyle(dim)
             }
             ForEach(Array(lines), id: \.0.id) { t, isDone in
-                if isDone {
-                    line(t.title, color: dim, struck: true)
+                if isDone || t.id == entry.settling {
+                    Button(intent: ReopenTask(id: t.id ?? 0)) { line(t.title, color: dim, struck: true) }.buttonStyle(.plain)
                 } else {
                     Button(intent: CompleteTask(id: t.id ?? 0)) { line(t.title, color: ink, struck: false) }.buttonStyle(.plain)
                 }
@@ -479,8 +482,19 @@ private struct PlainInbox: View {
                 Link(destination: URL(string: "habitdots://add-task")!) { line("+  New task", color: dim, struck: false) }
             }
         }
+        // The words start at the top; the "+" sits beside the first line instead of taking a row.
+        .padding(.trailing, add == .top ? 38 : 0)
         .foregroundStyle(ink)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .overlay(alignment: .topTrailing) {
+            if add == .top {
+                Link(destination: URL(string: "habitdots://add-task")!) {
+                    Image("Icons/ui-plus").resizable().frame(width: 18, height: 18)
+                        .frame(width: 30, height: 30).background(ink.opacity(dark ? 0.12 : 0.14), in: Circle())
+                }
+                .accessibilityLabel("Add task")
+            }
+        }
         // No card: the words sit right on the wallpaper.
         .containerBackground(for: .widget) { Color.clear }
         .widgetURL(URL(string: "habitdots://inbox")!)
@@ -526,8 +540,11 @@ struct YearWidget: Widget {
 struct YearWidgetView: View {
     let entry: YearEntry
     @Environment(\.widgetFamily) private var widgetFamily
+    @Environment(\.widgetRenderingMode) private var renderingMode
     /// Set by the debug gallery, which isn't a real widget.
     var size: WidgetFamily? = nil
+    /// Debug gallery only: draw as on a Tinted / Clear Home Screen.
+    var forceAccented = false
     private var family: WidgetFamily { size ?? widgetFamily }
 
     var body: some View {

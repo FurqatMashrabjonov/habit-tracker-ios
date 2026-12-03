@@ -385,7 +385,7 @@ private struct ProCard: View {
             VStack(alignment: .leading, spacing: 4) {
                 ProBadge(owned: false, onDark: true)
                 Text("Get HabitDots Pro").font(Type.text(16, .bold)).foregroundStyle(Color(hex: 0xF2F2F0)).padding(.top, 6)
-                Text("Widget looks, unlimited habits, evening check-in and sync.")
+                Text("Unlimited habits, evening check-in and sync.")
                     .font(Type.bodySmall).foregroundStyle(Color(hex: 0x9B9B97))
                     .multilineTextAlignment(.leading)
             }

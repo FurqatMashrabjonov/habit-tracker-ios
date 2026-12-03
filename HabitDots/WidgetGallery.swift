@@ -8,6 +8,8 @@ import HabitDomain
 /// Debug only (`-widgets`): every widget at its real size, over a wallpaper, fed from this phone's data.
 struct WidgetGallery: View {
     let look: WidgetLook
+    /// `-accented`: draw as on a Tinted / Clear Home Screen (white content, no card, tinted glass behind).
+    private let accented = CommandLine.arguments.contains("-accented")
     @State private var habits: [HabitSnap] = []
     @State private var tasks: [Task] = []
     @State private var done: [Task] = []
@@ -17,14 +19,24 @@ struct WidgetGallery: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 18) {
-                HStack(spacing: 18) {
-                    tile(170, 170) { HabitWidgetView(entry: HabitEntry(date: Date(), today: today, habit: habits.first, config: config(.wall)), size: .systemSmall) }
-                    tile(170, 170) { HabitWidgetView(entry: HabitEntry(date: Date(), today: today, habit: habits.dropFirst().first, config: config(.hero)), size: .systemSmall) }
+                // Every check state on the look's card: done, half done, open.
+                tile(364, 80) {
+                    let p = WidgetPalette.resolve(look, scheme: .light, accented: accented)
+                    HStack(spacing: 28) {
+                        WidgetCheck(done: true, tick: p.tick).frame(width: 40, height: 40)
+                        WidgetCheck(done: false, partial: 0.5, tick: p.tick).frame(width: 40, height: 40)
+                        WidgetCheck(done: false, tick: p.tick).frame(width: 40, height: 40)
+                    }
+                    .foregroundStyle(p.text)
                 }
-                tile(364, 170) { HabitWidgetView(entry: HabitEntry(date: Date(), today: today, habit: habits.dropFirst(2).first, config: config(.wall)), size: .systemMedium) }
-                tile(364, 170) { ChecklistView(entry: ChecklistEntry(date: Date(), today: today, habits: habits, config: checklist()), size: .systemMedium) }
-                tile(364, 170) { InboxWidgetView(entry: InboxEntry(date: Date(), today: today, tasks: tasks, config: inbox()), size: .systemMedium) }
-                tile(364, 170, card: false) { InboxWidgetView(entry: InboxEntry(date: Date(), today: today, tasks: tasks, done: done, config: inbox(plain: true)), size: .systemMedium) }
+                HStack(spacing: 18) {
+                    tile(170, 170) { HabitWidgetView(entry: HabitEntry(date: Date(), today: today, habit: habits.first, config: config(.wall)), size: .systemSmall, forceAccented: accented) }
+                    tile(170, 170) { HabitWidgetView(entry: HabitEntry(date: Date(), today: today, habit: habits.dropFirst().first, config: config(.hero)), size: .systemSmall, forceAccented: accented) }
+                }
+                tile(364, 170) { HabitWidgetView(entry: HabitEntry(date: Date(), today: today, habit: habits.dropFirst(2).first, config: config(.wall)), size: .systemMedium, forceAccented: accented) }
+                tile(364, 170) { ChecklistView(entry: ChecklistEntry(date: Date(), today: today, habits: habits, config: checklist()), size: .systemMedium, forceAccented: accented) }
+                tile(364, 170) { InboxWidgetView(entry: InboxEntry(date: Date(), today: today, tasks: tasks, config: inbox()), size: .systemMedium, forceAccented: accented) }
+                tile(364, 170, card: false) { InboxWidgetView(entry: InboxEntry(date: Date(), today: today, tasks: tasks, done: done, config: inbox(plain: true)), size: .systemMedium, forceAccented: accented) }
                 // Lock screen: the year in dots, as the three accessory sizes.
                 HStack(spacing: 18) {
                     lock(170, 76) { YearWidgetView(entry: YearEntry(date: Date(), year: year), size: .accessoryRectangular) }
@@ -62,7 +74,10 @@ struct WidgetGallery: View {
 
     private func tile<V: View>(_ w: CGFloat, _ h: CGFloat, card: Bool = true, @ViewBuilder _ v: () -> V) -> some View {
         v().padding(16).frame(width: w, height: h)
-            .background { if card { GalleryBackground(look: look) } }
+            .background {
+                if accented { RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color(hex: 0x2E5BBA).opacity(0.55)) }
+                else if card { GalleryBackground(look: look) }
+            }
             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 }
@@ -71,8 +86,8 @@ private struct GalleryBackground: View {
     let look: WidgetLook
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        let p = WidgetPalette.resolve(look, darkText: false, scheme: scheme)
-        ZStack { p.background; if p.outlineCard { RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(p.text, lineWidth: 1) } }
+        let p = WidgetPalette.resolve(look, scheme: scheme)
+        p.card
     }
 }
 #endif

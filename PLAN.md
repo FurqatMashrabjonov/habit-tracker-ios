@@ -2,6 +2,11 @@
 
 Research on Apple's HIG, WWDC25 sessions, Apple Design Awards, top habit apps and UI trends, checked against the code. Goal: an iOS app that feels native and "ideal" on iOS 26, and keeps the black-and-white identity.
 
+## Status (2026-12-03)
+- **#1 Widgets in Tinted / Clear: done.** Looks cut to Default, E-ink, Paper, all free; Dots option added.
+- **#2 + #3 quick capture: built** (`AddInboxTask`, Control, App Shortcuts) — the button opens a text prompt that adds to the Inbox, not a habit check. Needs a device test, then a Settings hint.
+- Next: #4 interactive snippet, #5 Live Activity, #6 signature checkbox, #7 tab minimize, #8 accessibility.
+
 ## The takeaway
 A great iOS app does three things: fits the system (Liquid Glass, widgets, Siri, Action Button), has one signature interaction people remember, and works without opening the app. HabitDots has a strong base (black and white, widgets, Year in dots) but uses almost none of iOS 26's new surfaces: there are no App Shortcuts, Controls, Live Activities, and widgets don't handle the accented (tinted/clear) rendering mode beyond the check.
 
@@ -15,7 +20,7 @@ A great iOS app does three things: fits the system (Liquid Glass, widgets, Siri,
 | # | What | Why | In code now | Effort |
 |---|---|---|---|---|
 | 1 | **Widgets in iOS 26 Clear / Tinted Home Screens** (accented rendering) | Many users switch the Home Screen to clear or tinted; the system then tints widgets white and drops backgrounds, so images, gradients and transparency can turn unreadable. Widgets are the main marketing tool. | `widgetAccentable` only on the check and done cells | 1 day — **before review** |
-| 2 | **Control Center / Lock Screen / Action Button control: "Check habit"** | Press the iPhone's button to check a habit: a strong iOS-only "wow" for video content | none | 1 day |
+| 2 | **Control Center / Lock Screen / Action Button control: "Add to Inbox"** | Press the iPhone's button, type a task, it lands in the Inbox: a strong iOS-only "wow" for video content | built 2026-12-03 | 1 day |
 | 3 | **App Shortcuts: Siri, Spotlight, Shortcuts, Back Tap** | "Hey Siri, mark Workout done"; Spotlight "Add task". Same App Intents layer as #2 | intents exist only for widgets | ½ day |
 | 4 | **Interactive snippets (iOS 26)** | A "Today 2/4" card with check buttons in Siri/Spotlight, without opening the app | none | ½ day |
 | 5 | **Live Activity: today on the Lock Screen** | Evening "2 of 4 left" with check buttons; a stronger Evening check-in | none | 1–2 days |

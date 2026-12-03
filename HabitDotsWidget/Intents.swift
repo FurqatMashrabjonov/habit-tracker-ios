@@ -1,8 +1,10 @@
+import SwiftUI
 import AppIntents
 import WidgetKit
 import GRDB
 import HabitData
 import HabitDomain
+import HabitDesign
 
 // ---- Buttons on the widgets -----------------------------------------------------------------------
 
@@ -31,6 +33,12 @@ struct ToggleHabit: AppIntent {
 
 /// The check on an Inbox row: done, or on to the next date when it repeats.
 struct CompleteTask: AppIntent {
+    /// The task checked in the last two seconds, for Plain's strike-then-drop.
+    static func settling() -> Int64? {
+        guard let v = Shared.defaults.array(forKey: "inboxSettling") as? [Double], v.count == 2,
+              Date().timeIntervalSince1970 - v[1] < 2 else { return nil }
+        return Int64(v[0])
+    }
     static let title: LocalizedStringResource = "Complete task"
     static let isDiscoverable = false
     @Parameter(title: "Task") var id: Int
@@ -42,7 +50,8 @@ struct CompleteTask: AppIntent {
         let store = try HabitStore(path: Shared.databasePath)
         let key = Int64(id)
         if let task = try await store.db.read({ try Task.fetchOne($0, key: key) }), !task.done {
-            try await store.complete(task, today: .today)
+            _ = try await store.complete(task, today: .today)
+            Shared.defaults.set([Double(key), Date().timeIntervalSince1970], forKey: "inboxSettling")
         }
         // Only the Inbox widgets show tasks.
         WidgetCenter.shared.reloadTimelines(ofKind: "inbox")
@@ -50,18 +59,71 @@ struct CompleteTask: AppIntent {
     }
 }
 
+/// A struck-through line on the Plain Inbox: back to open. Every line is a button, so a tap on a done
+/// line can't fall through to the open line above it (widgets widen small tap targets).
+struct ReopenTask: AppIntent {
+    static let title: LocalizedStringResource = "Reopen task"
+    static let isDiscoverable = false
+    @Parameter(title: "Task") var id: Int
+
+    init() {}
+    init(id: Int64) { self.id = Int(id) }
+
+    func perform() async throws -> some IntentResult {
+        let store = try HabitStore(path: Shared.databasePath)
+        if let task = try await store.db.read({ try Task.fetchOne($0, key: Int64(id)) }), task.done {
+            _ = try await store.reopen(task)
+        }
+        Shared.defaults.removeObject(forKey: "inboxSettling")
+        WidgetCenter.shared.reloadTimelines(ofKind: "inbox")
+        return .result()
+    }
+}
+
+// ---- Quick capture ---------------------------------------------------------------------------------
+
+/// One line into the Inbox without opening the app: the Action Button, Back Tap, Siri, Spotlight or the
+/// Control Center button runs it, iOS asks for the text at the top of the screen, even on the lock screen.
+struct AddInboxTask: AppIntent {
+    static let title: LocalizedStringResource = "Add to Inbox"
+    static let description = IntentDescription("Type a task; it goes straight to the HabitDots Inbox.")
+    static let openAppWhenRun = false
+    static let authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
+    @Parameter(title: "Task", requestValueDialog: "What to add?") var text: String
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let title = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(textMax))
+        guard !title.isEmpty else { return .result(dialog: "Nothing added") }
+        let store = try HabitStore(path: Shared.databasePath)
+        _ = try await store.save(Task(title: title))
+        WidgetCenter.shared.reloadTimelines(ofKind: "inbox")
+        return .result(dialog: "Added to Inbox")
+    }
+}
+
 // ---- Widget settings (the "Edit Widget" sheet) -------------------------------------------------------
 
 /// A widget's look: what it is made of, never what colour it is (Android's Look).
 enum WidgetLook: String, AppEnum {
-    case auto, clear, glass, terminal, dotMatrix, eink, outline, receipt
-    /// Every look but Paper/Night is part of "Home screen looks" (Pro).
-    var pro: Bool { self != .auto }
+    // Paper keeps Receipt's stored value, so Receipt widgets become Paper; the looks dropped in
+    // 2026-12 (Clear, Glass, Terminal, Dot matrix, Outline) no longer decode and fall back to the default.
+    case auto, eink
+    case paper = "receipt"
+    // ponytail: every look is free since 2026-12-03; Pro is habits, check-in and sync.
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Look"
     static let caseDisplayRepresentations: [WidgetLook: DisplayRepresentation] = [
-        .auto: "Paper / Night", .clear: "Clear (Pro)", .glass: "Glass (Pro)", .terminal: "Terminal (Pro)",
-        .dotMatrix: "Dot matrix (Pro)", .eink: "E-ink (Pro)", .outline: "Outline (Pro)", .receipt: "Receipt (Pro)",
+        .auto: "Default (light / dark)", .eink: "E-ink", .paper: "Paper",
     ]
+}
+
+/// The dots' shape; Auto keeps the look's own (Android's Dots option).
+enum DotsOption: String, AppEnum {
+    case auto, square, round, pixel
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Dots"
+    static let caseDisplayRepresentations: [DotsOption: DisplayRepresentation] = [
+        .auto: "Auto (the look's own)", .square: "Square", .round: "Round", .pixel: "Pixel",
+    ]
+    var shape: DotShape? { self == .auto ? nil : DotShape(rawValue: rawValue) }
 }
 
 /// What a single-habit widget leads with. All free.
@@ -105,14 +167,14 @@ struct HabitWidgetConfig: WidgetConfigurationIntent {
     @Parameter(title: "Habit") var habit: HabitEntity?
     @Parameter(title: "Layout", default: .wall) var layout: HabitLayoutOption
     @Parameter(title: "Look", default: .auto) var look: WidgetLook
-    @Parameter(title: "Dark text", default: false) var darkText: Bool
+    @Parameter(title: "Dots", default: .auto) var dots: DotsOption
 }
 
 struct ChecklistConfig: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "Checklist"
     @Parameter(title: "Rows", default: .regular) var rows: RowStyleOption
     @Parameter(title: "Look", default: .auto) var look: WidgetLook
-    @Parameter(title: "Dark text", default: false) var darkText: Bool
+    @Parameter(title: "Dots", default: .auto) var dots: DotsOption
 }
 
 /// Every open task, or only one-off tasks due today and overdue (as on Android).
@@ -159,5 +221,4 @@ struct InboxConfig: WidgetConfigurationIntent {
     @Parameter(title: "Done today", default: .auto) var doneToday: DoneTodayOption
     @Parameter(title: "Add button (Plain)", default: .top) var addButton: AddButtonOption
     @Parameter(title: "Look", default: .auto) var look: WidgetLook
-    @Parameter(title: "Dark text", default: false) var darkText: Bool
 }

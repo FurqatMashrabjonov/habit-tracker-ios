@@ -169,7 +169,9 @@ public struct WidgetBars: View {
 public struct WidgetCheck: View {
     public let done: Bool
     public var partial: Double = 0
-    /// The color the tick is drawn in (the widget's background).
+    /// The color the tick is drawn in (the widget's background). `.clear` cuts the tick out of the
+    /// squircle instead: on a Tinted / Clear Home Screen the system makes both white, so a tick in a
+    /// colour would vanish, while a hole always reads.
     public var tick: Color
     public init(done: Bool, partial: Double = 0, tick: Color) { self.done = done; self.partial = partial; self.tick = tick }
 
@@ -179,7 +181,17 @@ public struct WidgetCheck: View {
             let half = px / 2 * 0.86
             let border = px * 0.06
             ZStack {
-                if done {
+                if done && tick == .clear {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: px * 0.34, style: .continuous).fill(.primary)
+                            .frame(width: 2 * half, height: 2 * half)
+                        TickShape().stroke(.black, style: StrokeStyle(lineWidth: px * 0.085, lineCap: .round, lineJoin: .round))
+                            .frame(width: px, height: px)
+                            .blendMode(.destinationOut)
+                    }
+                    .compositingGroup()
+                    .widgetAccentableIfAvailable()
+                } else if done {
                     RoundedRectangle(cornerRadius: px * 0.34, style: .continuous).fill(.primary)
                         .frame(width: 2 * half, height: 2 * half)
                         .widgetAccentableIfAvailable()
