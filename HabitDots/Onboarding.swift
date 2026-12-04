@@ -63,7 +63,7 @@ struct OnboardingView: View {
                 switch step {
                 case 0: Button("I already use HabitDots") { returning = true }
                 case 1: Button("Start empty") { picks = []; finish() }
-                case 2: Button("Not yet, it's day one") { firstDone = false; forward = true; step += 1 }
+                case 2: if !firstDone { Button("Not yet, it's day one") { firstDone = false; forward = true; step += 1 } }
                 default: EmptyView()
                 }
             }
@@ -280,14 +280,12 @@ private struct Deck: View {
     }
 }
 
-// ---- Step 1: a deck of habit cards flies in and fans out; you check the front one. ----
+// ---- Step 1: a deck of habit cards flies in and fans out (just to look at; the first check is step 3). ----
 
 private struct Hero: View {
-    @Environment(Confetti.self) private var confetti
     @Environment(\.palette) private var palette
     @State private var shown = 0
     @State private var fanned = false
-    @State private var check = 0.0
     private let today = Day.today
     private let demos: [DemoHabit] = DemoHabit.samples.enumerated().map { i, s in
         DemoHabit(name: s.0, icon: s.1, done: DemoHabit.doneDays(seed: UInt64(i + 1), today: .today, streak: 4 + 5 * i), doneToday: s.2)
@@ -296,21 +294,10 @@ private struct Hero: View {
     var body: some View {
         VStack(spacing: 0) {
             Title(title: "Every day is a dot.", text: "Check it off. Watch the wall fill in.")
-            Deck(cards: Array(demos.prefix(shown)), fanned: fanned, today: today, frontCheck: check,
-                 onFrontCheck: fanned && check < 1 ? { at in
-                     Celebrate(confetti: confetti)(at: at)
-                     withAnimation(.linear(duration: 0.48)) { check = 1 }
-                 } : nil)
+            Deck(cards: Array(demos.prefix(shown)), fanned: fanned, today: today)
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
                 .onTapGesture { fanned.toggle() }
-            Text(check >= 1 ? "That's one dot." : "Tap the box")
-                .font(Type.titleSmall).foregroundStyle(palette.dim)
-                .contentTransition(.opacity)
-                .opacity(fanned ? 1 : 0)
-                .animation(.easeOut(duration: 0.3), value: fanned)
-                .animation(.easeOut(duration: 0.3), value: check >= 1)
-                .padding(.bottom, 16)
         }
         .task {
             for _ in demos { try? await _Concurrency.Task.sleep(for: .milliseconds(160)); shown += 1 }
@@ -349,8 +336,10 @@ private struct PickHabits: View {
                              fanned: picks.count > 1, today: today, width: 250, compact: true)
                             .frame(maxHeight: .infinity)
                     }
-                    Text("Fewer is easier to keep.")
+                    // At the limit it says so, since the other chips stop answering.
+                    Text(room ? "Fewer is easier to keep." : "Four is plenty to start. Add more later.")
                         .font(Type.bodyMedium).foregroundStyle(palette.dim)
+                        .contentTransition(.opacity)
                         .opacity(picks.count > 3 ? 1 : 0)
                         .animation(.easeOut(duration: 0.22), value: picks.count > 3)
                 }
@@ -369,11 +358,11 @@ private struct PickHabits: View {
                             .overlay(Capsule().stroke(palette.ink, lineWidth: 1.5))
                             .onAppear { typing = true }
                     } else {
-                        chip("Your own", icon: "Icons/ui-plus", on: false) { own = ""; adding = true }
+                        chip("Your own", icon: "Icons/ui-plus", on: false, enabled: room) { own = ""; adding = true }
                     }
                     ForEach(picks.filter { !Template.all.contains($0) } + Template.all, id: \.name) { t in
                         let on = picks.contains(t)
-                        chip(t.name, icon: "Icons/\(t.icon)", on: on) {
+                        chip(t.name, icon: "Icons/\(t.icon)", on: on, enabled: on || room) {
                             if on { picks.removeAll { $0 == t } } else if room { picks.append(t) }
                         }
                     }
@@ -387,7 +376,8 @@ private struct PickHabits: View {
         .scrollDismissesKeyboard(.interactively)
     }
 
-    private func chip(_ name: String, icon: String, on: Bool, action: @escaping () -> Void) -> some View {
+    /// `enabled` false at the pick limit: the chip fades and does nothing, so taps can't go missing.
+    private func chip(_ name: String, icon: String, on: Bool, enabled: Bool = true, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 6) {
                 if icon != "Icons/" { Image(icon).resizable().frame(width: 18, height: 18) }
@@ -400,6 +390,9 @@ private struct PickHabits: View {
             .animation(.easeOut(duration: 0.2), value: on)
         }
         .buttonStyle(Bouncy(scale: 0.95))
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.35)
+        .animation(.easeOut(duration: 0.2), value: enabled)
         .sensoryFeedback(.selection, trigger: on)
     }
 

@@ -41,10 +41,16 @@ public extension Words {
         switch r {
         case .daily: return "Every day"
         case .everyDays(let n): return "Every \(n) days"
-        case .monthly(let d): return "Monthly on the \(d)"
+        case .monthly(let d): return "Monthly on the \(ordinal(d))"
         case .weekly(let days):
             if days == Repeat.workdays { return "Weekdays" }
             return "Weekly: " + days.sorted().map { weekdaysShort[$0 - 1] }.joined(separator: ", ")
         }
     }
+}
+
+/// 1st, 2nd, 3rd, 4th … 11th, 12th, 13th, 21st (English only, like the rest of the words).
+func ordinal(_ n: Int) -> String {
+    let suffix = (11...13).contains(n % 100) ? "th" : [1: "st", 2: "nd", 3: "rd"][n % 10] ?? "th"
+    return "\(n)\(suffix)"
 }

@@ -2,10 +2,13 @@
 
 Research on Apple's HIG, WWDC25 sessions, Apple Design Awards, top habit apps and UI trends, checked against the code. Goal: an iOS app that feels native and "ideal" on iOS 26, and keeps the black-and-white identity.
 
-## Status (2026-12-03)
+## Status (updated 2026-12-04)
 - **#1 Widgets in Tinted / Clear: done.** Looks cut to Default, E-ink, Paper, all free; Dots option added.
 - **#2 + #3 quick capture: built** (`AddInboxTask`, Control, App Shortcuts) — the button opens a text prompt that adds to the Inbox, not a habit check. Needs a device test, then a Settings hint.
-- Next: #4 interactive snippet, #5 Live Activity, #6 signature checkbox, #7 tab minimize, #8 accessibility.
+- **#7 tab pill minimizes on scroll: done 2026-12-04** (Habits and Inbox; morphs to the current tab in a glass circle, back on scroll up, at the top or on tap). Not committed yet.
+- 2026-12-04 also: Liquid Glass polish (Detail edit + menu in one capsule, flat calendar arrows, ✓ confirm buttons), iOS lock-screen wallpaper removed, quick capture moved into onboarding step 5 (theme-aware demo, Action Button or Back Tap by device).
+- **QA backlog 1–11 fixed 2026-12-04** (onboarding "Tap the box" removed instead of fixed), plus from SyncTasks: pull-to-sync for sync users with a top "Syncing N changes… / Synced / Up to date" pill, Upcoming grouped by day, "New task" button on the empty Inbox, paywall trust line.
+- Next: App Store submission (listing text, build 3, TestFlight, review), then prompt moments (rate / share / Pro), then #4 interactive snippet, #5 Live Activity, #6 signature checkbox, #8 accessibility.
 
 ## The takeaway
 A great iOS app does three things: fits the system (Liquid Glass, widgets, Siri, Action Button), has one signature interaction people remember, and works without opening the app. HabitDots has a strong base (black and white, widgets, Year in dots) but uses almost none of iOS 26's new surfaces: there are no App Shortcuts, Controls, Live Activities, and widgets don't handle the accented (tinted/clear) rendering mode beyond the check.
@@ -64,3 +67,66 @@ A great iOS app does three things: fits the system (Liquid Glass, widgets, Siri,
 - [Optimizing your widget for accented rendering mode and Liquid Glass](https://developer.apple.com/documentation/widgetkit/optimizing-your-widget-for-accented-rendering-mode-and-liquid-glass.md) · [Forum: Liquid Glass widget backgrounds](https://developer.apple.com/forums/thread/797298) · [What's new in iOS 26](https://developer.apple.com/ios/whats-new)
 - [Apple Design Awards 2025](https://www.apple.com/newsroom/2025/06/apple-unveils-winners-and-finalists-of-the-2025-apple-design-awards/) · [Behind the Design: (Not Boring) Habits](https://developer.apple.com/news/?id=9ab1g4r3) · [Behind the Design: Gentler Streak](https://developer.apple.com/news/?id=3m0ht22s)
 - [Timing: habit tracker apps](https://timingapp.com/blog/habit-tracker-apps-iphone-mac.md) · [ToolFinder: habit trackers for iOS](https://toolfinder.co/best/habit-trackers-ios) · [Lyssna: app design trends](https://www.lyssna.com/en/blog/app-design-trends)
+
+## QA backlog (simulator run, 2026-12-04)
+Found in a full pass (onboarding to settings, fake data, light and dark). To plan and fix; more items may be added.
+
+**Bugs (before release)**
+1. Inbox: after Undo the task returns to its group but stays checked and struck through. `TaskRow.completing` (`InboxView.swift`) is never reset.
+2. Onboarding "Your own": opens even when 4 habits are picked; the typed habit is dropped silently.
+3. Onboarding step 1 "Tap the box": with the deck fanned, the box's tap area is offset from where it's drawn; taps on the visible box toggle the deck instead.
+4. Raising "Times a day" (1 → 3) turns past done days into 1/3: streak and total drop to 0.
+5. "Drink water" template: description says "8 glasses through the day", but it's created as once a day; the onboarding widget mock shows "3/3".
+
+**UI polish**
+6. No ink accent colour: the date picker shows system blue; sheet ✓ buttons are plain glass, not ink.
+7. Onboarding step 3: "Not yet, it's day one" stays after the box is checked.
+8. Onboarding picks: at 4, the other chips still look enabled and nothing says why taps do nothing.
+9. Repeat menu: "Monthly on the 4" should read "4th".
+10. Habit wall: the current month's label (Dec) is missing at the right edge.
+11. Evening check-in is a ✓ row, not a toggle; it doesn't read as tappable.
+12. Slow in the debug simulator (sheets and keyboard 2–4 s, backup share ~5 s): check on the device.
+
+**Not testable in the simulator:** home-screen widget taps, quick capture (tested on the iPhone), sync and sign-in, real purchases (test store shows $7.99 without a trial), notification delivery, midnight rollover.
+
+## Prompt moments: rate, share, Pro (research 2026-12-04)
+What exists: one system review request on an app open after 3+ days installed and 5+ active days (`AskReview`); the paywall after onboarding, at the 5th habit, and on Pro rows (check-in, sync); Share only from a habit's menu.
+
+**Rules for all three:** at most one prompt per session; never on the first day, never right after an error, an undo or a delete; never two in a row (a share card and the review in the same session, or the paywall then the review); never while a check animation is playing; never cover the check itself.
+
+**Rate the app** (Apple: ask after people have shown engagement, e.g. on completing a significant task; use the system prompt; iOS may not show it and limits how often it appears).
+- Move the request from "app open" to the moment right after a positive check: the first 7-day streak on any habit (with the existing 5 active days as a floor).
+- A second chance at the first 30-day streak if the first request showed nothing (the system cap decides).
+- Keep "Rate on the App Store" in Settings for people who want to.
+
+**Share your result** (competitors share milestone cards at 7 / 30 / 100 days; sharing with a small circle is the common pattern).
+- Milestones: 7, 30, 100, 365-day streak, at the check, as a small dismissible card above the pill ("30 days. Share your wall?"), not a modal; it opens the existing share image.
+- Perfect week (all habits done 7 days), the 1st of the month ("November in dots"), and year end ("2026 in dots", ties to the New Year campaign).
+- The share image carries habitdots.app, so each share is an ad.
+
+**Get Pro** (contextual paywalls fire when people reach a gated feature or a limit; RevenueCat).
+- Keep: after onboarding, the 5th habit, check-in and sync rows.
+- Add one soft, dismissible card (never a full paywall) at moments of value: after the first 14-day streak ("Keep this wall safe on every phone: Sync"), and when someone exports a backup (sync as the easier way).
+- Never interrupt a check with the paywall; the full paywall stays for limits and Pro rows.
+
+**Order to build:** review moment at the 7-day streak (small change in `AskReview` + the check path) → milestone share card → monthly / year-end share → soft Pro cards.
+
+Sources: [Apple HIG: Ratings and reviews](https://developer.apple.com/design/human-interface-guidelines/ratings-and-reviews.md) · [StoreKit: Requesting App Store reviews](https://developer.apple.com/documentation/storekit/requesting-app-store-reviews.md) · [RevenueCat: contextual paywall targeting](https://www.revenuecat.com/blog/growth/contextual-paywall-targeting) · [RevenueCat: guide to paywalls](https://www.revenuecat.com/blog/growth/guide-to-mobile-paywalls-subscription-apps) · [RevenueCat: State of Subscription Apps 2025](https://revenuecat.com/state-of-subscription-apps-2025) · [Aura habit tracker (milestone cards)](https://apps.apple.com/us/app/id6758523144) · [HabitBase (circle sharing)](https://apps.apple.com/app/id6761305108)
+
+## Inspiration: SyncTasks (2026-12-04)
+[SyncTasks](https://apps.apple.com/us/app/synctasks/id6575384261): minimalist to-do, two-way Notion + Apple Reminders sync, 4.6★ (361), Pro $9.99 one-time (also $12.99/yr, $3.99/mo, $34.99 lifetime). Screens in `photos from synctasks/`.
+
+**Take**
+- Apple Reminders two-way sync for the Inbox (EventKit): people already keep tasks there; strong 1.1 / Pro feature.
+- Top status pill: "Added to Inbox", "Syncing 3 items…" (we show no sync state). Ours (undo snack, toast) sits at the bottom above the tab pill: keep undo there (thumb reach), put passive status (syncing, synced, added) at the top under the Dynamic Island.
+- **Pull to refresh = sync now.** They sync with a pull-down spinner. We have `Sync.manual()` (10 s cooldown) but nothing calls it: add `.refreshable` to the Habits and Inbox lists when signed in to sync. Today our sync runs only 5 s after a change, when the app comes to the foreground, and from reminders; not on a timer, so another phone's changes arrive only on the next foreground. Decision: only signed-in sync users get the pull-down (spinner + sync); free users get no refresh control and no paywall from the gesture (a soft once-a-week "Sync · Pro" hint can come later if wanted).
+- Upcoming grouped by day with the weekday ("Dec 4 · Today · Friday").
+- Today's date in the header / a tab icon that shows the day number.
+- Empty states with a button ("Create new task"), not only "Tap +".
+- Settings: Pro card shows the trial countdown ("6 days left in trial"); "What's New" page; "Follow us" (Threads).
+- Paywall bullets "Complete privacy: no ads, no tracking" and "Support indie development".
+- A Pro membership card after purchase (theirs: random gradient; ours could be the owner's own dot wall in black and white), shareable.
+- Later: "Claim free membership" style referral (offer codes), bulk select in the Inbox.
+
+**Skip**
+- Notion / multiple workspaces, folders and many lists, tab bar customization, monthly plan, the floating "+" button, text wallpapers (we just removed ours; widgets cover it).

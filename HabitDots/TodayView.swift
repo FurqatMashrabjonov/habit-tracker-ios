@@ -30,6 +30,8 @@ struct TodayView: View {
     /// How far each list is scrolled: past a few points the big title folds into the button row.
     @State private var habitsScrolled = false
     @State private var inboxScrolled = false
+    /// The pill shrinks to the current tab while a list scrolls down (iOS 26 tab bars), back on scroll up.
+    @State private var pillMini = false
     private var folded: Bool { inbox ? inboxScrolled : habitsScrolled }
     /// On launch the cards rise in one after another; cards scrolled into view later just show.
     @State private var landed = false
@@ -84,7 +86,7 @@ struct TodayView: View {
                 ScrollView(.horizontal) {
                     HStack(spacing: 0) {
                         habits.frame(width: geo.size.width).id(0)
-                        InboxView(onOpen: { taskSheet = $0 }, scrolled: $inboxScrolled).frame(width: geo.size.width).id(1)
+                        InboxView(onOpen: { taskSheet = $0 }, scrolled: $inboxScrolled, pillMini: $pillMini).frame(width: geo.size.width).id(1)
                     }
                     .scrollTargetLayout()
                 }
@@ -95,7 +97,22 @@ struct TodayView: View {
             }
         }
         .background(palette.background)
-        .overlay(alignment: .bottom) { Pill(inbox: $inbox).padding(.bottom, 8) }
+        .overlay(alignment: .bottom) { Pill(inbox: $inbox, mini: $pillMini).padding(.bottom, 8) }
+        // Passive status sits at the top, under the Dynamic Island; undo stays at the bottom.
+        .overlay(alignment: .top) {
+            if let status = Sync.shared.pullStatus {
+                HStack(spacing: 8) {
+                    if status.hasPrefix("Syncing") { ProgressView().controlSize(.small) }
+                    Text(status).font(Type.labelLarge)
+                }
+                .foregroundStyle(glassInk(palette))
+                .padding(.horizontal, 16).padding(.vertical, 10)
+                .glassPanel(Capsule(), fallback: palette.ink)
+                .padding(.top, 4)
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: Sync.shared.pullStatus)
         .overlay(alignment: .bottom) {
             if let snack = model.snack {
                 SnackBar(text: snack.text, onUndo: snack.undo.map { undo in { undo(); model.snack = nil } })
@@ -203,6 +220,8 @@ struct TodayView: View {
         .scrollIndicators(.hidden)
         .softScrollEdges()
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 12 } action: { _, now in habitsScrolled = now }
+        .minimizesPill($pillMini)
+        .pullToSync()
         .onChange(of: model.rows != nil, initial: true) { _, loaded in
             guard loaded, !landed else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { landed = true }
@@ -551,7 +570,9 @@ struct Bouncy: ButtonStyle {
 /// The floating Habits | Inbox switch on glass.
 struct Pill: View {
     @Binding var inbox: Bool
+    var mini: Binding<Bool> = .constant(false)
     @Environment(\.palette) private var palette
+    @Namespace private var glass
     /// While a finger is on the pill: where the lens is (its leading x), nil when resting on a tab.
     @State private var dragX: CGFloat?
     private let slot: CGFloat = 56
@@ -564,10 +585,34 @@ struct Pill: View {
     /// tab bar: it swells under the finger, follows it, and settles on the nearest tab on release.
     @available(iOS 26.0, *)
     private var liquid: some View {
+        GlassEffectContainer(spacing: 0) {
+            if mini.wrappedValue { minimized } else { full }
+        }
+        .animation(.spring(response: 0.42, dampingFraction: 0.8), value: mini.wrappedValue)
+        .onChange(of: inbox) { mini.wrappedValue = false }
+    }
+
+    /// Scrolled down: only the current tab, in a glass circle; a tap brings both tabs back.
+    @available(iOS 26.0, *)
+    private var minimized: some View {
+        icon(inbox ? "ui-tray" : "ui-dots-nine", selected: true)
+            .padding(5)
+            .glassEffect(.regular.interactive(), in: Capsule())
+            .glassEffectID("pill", in: glass)
+            .contentShape(Capsule())
+            .onTapGesture { mini.wrappedValue = false }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(inbox ? "Inbox" : "Habits")
+            .accessibilityHint("Double-tap to show both tabs")
+            .accessibilityAction { mini.wrappedValue = false }
+    }
+
+    @available(iOS 26.0, *)
+    private var full: some View {
         let restX = inbox ? slot : 0
         let x = dragX ?? restX
         let dragging = dragX != nil
-        return GlassEffectContainer(spacing: 0) {
+        return Group {
             ZStack(alignment: .leading) {
                 Capsule().fill(.clear).frame(width: slot, height: 44)
                     .glassEffect(.regular.tint(palette.ink.opacity(0.08)).interactive(), in: Capsule())
@@ -581,6 +626,7 @@ struct Pill: View {
             }
             .padding(5)
             .glassEffect(.regular, in: Capsule())
+            .glassEffectID("pill", in: glass)
         }
         .contentShape(Capsule())
         .gesture(
@@ -634,6 +680,24 @@ struct Pill: View {
             .accessibilityLabel(label)
             .accessibilityAddTraits(selected ? .isSelected : [])
             .sensoryFeedback(.selection, trigger: selected)
+    }
+}
+
+extension View {
+    /// Scrolling down past the top shrinks the pill; scrolling up, or back near the top, restores it.
+    /// Pull down to sync now, for people signed in to sync; everyone else gets no refresh control
+    /// at all (and never a paywall from the gesture). `Sync.manual` has its own 10 s cooldown.
+    @ViewBuilder func pullToSync() -> some View {
+        if Sync.shared.signedIn && Store.shared.active { refreshable { try? await Sync.shared.manual() } }
+        else { self }
+    }
+
+    func minimizesPill(_ mini: Binding<Bool>) -> some View {
+        onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { old, new in
+            if new < 40 { if mini.wrappedValue { mini.wrappedValue = false } }
+            else if new - old > 6 { if !mini.wrappedValue { mini.wrappedValue = true } }
+            else if old - new > 6 { if mini.wrappedValue { mini.wrappedValue = false } }
+        }
     }
 }
 

@@ -64,10 +64,28 @@ final class Sync {
         }
     }
 
+    /// What the top pill says while a pull-to-refresh sync runs and just after; nil hides it.
+    /// Only pulls show it: the quiet syncs after every change would make it flicker.
+    private(set) var pullStatus: String?
+
     /// Pull-to-refresh and "Sync now". ponytail: a 10 s cooldown is the app's only rate limit.
     func manual() async throws {
-        if let lastSynced, Date().timeIntervalSince(lastSynced) < 10 { return }
-        try await run()
+        // Like SyncTasks: how many of this phone's changes are going up (habits and months of days).
+        let since = max(UserDefaults.standard.object(forKey: "syncPushed") as? Int64 ?? 0, 0)
+        let pending = (try? await AppModel.shared.store.outbox(since: since))
+            .map { $0.habits.count + $0.deletedHabits.count + $0.months.count } ?? 0
+        pullStatus = pending > 0 ? "Syncing \(pending) \(pending == 1 ? "change" : "changes")…" : "Syncing…"
+        do {
+            if lastSynced.map({ Date().timeIntervalSince($0) >= 10 }) ?? true { try await run() }
+            pullStatus = pending > 0 ? "Synced" : "Up to date"
+        } catch {
+            pullStatus = "Couldn't sync. Check the connection."
+        }
+        let shown = pullStatus
+        _Concurrency.Task {
+            try? await _Concurrency.Task.sleep(for: .seconds(1.6))
+            if pullStatus == shown { pullStatus = nil }
+        }
     }
 
     func run() async throws {

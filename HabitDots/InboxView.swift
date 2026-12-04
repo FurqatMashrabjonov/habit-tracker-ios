@@ -8,6 +8,7 @@ import HabitDomain
 struct InboxView: View {
     let onOpen: (Task) -> Void
     var scrolled: Binding<Bool> = .constant(false)
+    var pillMini: Binding<Bool> = .constant(false)
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var palette
     @SceneStorage("inbox.showDone") private var showDone = true
@@ -20,19 +21,21 @@ struct InboxView: View {
         let late = ("Overdue", tasks.filter { $0.dueDate.map { $0 < today } == true })
         let now = ("Today", tasks.filter { $0.dueDate == today })
         let groups: [(String, [Task])] = ((todayFirst ? [now, late] : [late, now]) + [
-            ("Upcoming", tasks.filter { $0.dueDate.map { $0 > today } == true }),
+        ] + Self.upcoming(tasks, today: today) + [
             ("No date", tasks.filter { $0.dueDate == nil }),
         ]).filter { !$0.1.isEmpty }
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
-                if tasks.isEmpty { EmptyInbox() }
+                if tasks.isEmpty {
+                    EmptyInbox { var t = Task(title: ""); t.dueDate = today; onOpen(t) }
+                }
                 ForEach(groups, id: \.0) { title, items in
                     VStack(alignment: .leading, spacing: 8) {
                         Text(title).font(Type.titleMedium)
                         VStack(spacing: 0) {
                             ForEach(Array(items.enumerated()), id: \.element.id) { i, task in
                                 if i > 0 { Divider().overlay(palette.hairline).padding(.leading, 52) }
-                                TaskRow(task: task, today: today, onComplete: { model.complete(task) }, onOpen: { onOpen(task) })
+                                TaskRow(task: task, today: today, hideDate: title.contains(" · "), onComplete: { model.complete(task) }, onOpen: { onOpen(task) })
                                     .transition(.opacity.combined(with: .move(edge: .top)))
                             }
                         }
@@ -51,6 +54,8 @@ struct InboxView: View {
         .scrollIndicators(.hidden)
         .softScrollEdges()
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 12 } action: { _, now in scrolled.wrappedValue = now }
+        .minimizesPill(pillMini)
+        .pullToSync()
     }
 }
 
@@ -97,6 +102,20 @@ extension InboxView {
 }
 
 /// A done task in the history: struck through; its filled check takes it back to the Inbox.
+extension InboxView {
+    /// Upcoming tasks one group per day, titled with the date and weekday ("Tomorrow · Saturday",
+    /// "Dec 11 · Friday"), like a day planner rather than one long "Upcoming" list.
+    static func upcoming(_ tasks: [Task], today: Day) -> [(String, [Task])] {
+        let later = tasks.filter { $0.dueDate.map { $0 > today } == true }
+        let days = Array(Set(later.compactMap(\.dueDate))).sorted()
+        return days.map { day in
+            let weekday = day.start.formatted(.dateTime.weekday(.wide))
+            let date = day == today + 1 ? "Tomorrow" : day.start.formatted(.dateTime.month(.abbreviated).day())
+            return ("\(date) · \(weekday)", later.filter { $0.dueDate == day })
+        }
+    }
+}
+
 struct DoneRow: View {
     let task: Task
     let onReopen: () -> Void
@@ -118,6 +137,7 @@ struct DoneRow: View {
 
 /// An empty Inbox: a short row of done dots and one quiet line, instead of a bare "No tasks".
 struct EmptyInbox: View {
+    var onAdd: (() -> Void)? = nil
     @Environment(\.palette) private var palette
     var body: some View {
         VStack(spacing: 14) {
@@ -129,7 +149,15 @@ struct EmptyInbox: View {
             .accessibilityHidden(true)
             VStack(spacing: 4) {
                 Text("All clear").font(Type.titleMedium)
-                Text("Tap + to add something to do once.").font(Type.bodyMedium).foregroundStyle(palette.dim)
+                Text("Something to do once? Add it here.").font(Type.bodyMedium).foregroundStyle(palette.dim)
+            }
+            if let onAdd {
+                Button(action: onAdd) {
+                    Text("New task").font(Type.titleSmall).foregroundStyle(palette.onInk)
+                        .padding(.horizontal, 20).padding(.vertical, 10)
+                        .background(palette.ink, in: Capsule())
+                }
+                .buttonStyle(Bouncy(scale: 0.95))
             }
         }
         .multilineTextAlignment(.center)
@@ -142,6 +170,8 @@ struct EmptyInbox: View {
 struct TaskRow: View {
     let task: Task
     let today: Day
+    /// Under a day's own header ("7 Dec · Monday") the date would only repeat it.
+    var hideDate = false
     let onComplete: () -> Void
     let onOpen: () -> Void
     @Environment(\.palette) private var palette
@@ -151,7 +181,7 @@ struct TaskRow: View {
         let now = Calendar.current.dateComponents([.hour, .minute], from: Date())
         let overdue = task.overdue(today: today, now: ClockTime(now.hour ?? 0, now.minute ?? 0))
         let meta = [
-            task.dueDate.flatMap { $0 == today ? nil : Words.due($0, today: today) },
+            task.dueDate.flatMap { $0 == today || hideDate ? nil : Words.due($0, today: today) },
             task.dueTime?.description,
             Repeat.decode(task.repeat).map { Words.repeat($0) },
         ].compactMap { $0 }.joined(separator: "  ·  ")
@@ -179,6 +209,9 @@ struct TaskRow: View {
         .contentShape(Rectangle())
         .onTapGesture(perform: onOpen)
         .onChange(of: task.dueDate) { _, _ in completing = false } // a repeating task came back with its next date
+        // Undo brings the task back: the row may be the same view, so the check plays again from open.
+        .onChange(of: task.done) { _, done in if !done { completing = false } }
+        .onAppear { completing = false }
     }
 }
 

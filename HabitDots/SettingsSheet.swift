@@ -528,11 +528,14 @@ private struct NudgePage: View {
     var body: some View {
         Page {
             RowGroup {
-                Row(label: "Evening check-in", chevron: false, checked: on) {
-                    on.toggle()
-                    if on { Reminders.askPermission() }
+                // A switch, so on / off reads at a glance (a check row looked like a label).
+                Toggle("Evening check-in", isOn: Binding(get: { on }, set: { new in
+                    on = new
+                    if new { Reminders.askPermission() }
                     model.remindersChanged()
-                }
+                }))
+                .font(Type.bodyLarge)
+                .padding(.horizontal, 14).padding(.vertical, 8)
                 if on { Row(label: "Time", value: ClockTime(secondOfDay: at).description) { picking = true } }
             }
             FootNote("At this time, if any of today's habits is still open, one quiet notification lists them. On days you're done, nothing comes.")

@@ -253,6 +253,11 @@ private struct FreeVsPro: View {
                 }
                 .padding(.vertical, 10)
             }
+            // Trust lines under the table (SyncTasks does the same): what we never do, and who made it.
+            Text("No ads, no tracking. Made by one indie developer.")
+                .font(Type.bodySmall).foregroundStyle(palette.dim)
+                .frame(maxWidth: .infinity).multilineTextAlignment(.center)
+                .padding(.top, 14)
         }
         .padding(.top, 8)
     }

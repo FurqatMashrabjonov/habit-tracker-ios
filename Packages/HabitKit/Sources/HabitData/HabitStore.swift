@@ -44,7 +44,16 @@ public final class HabitStore: Sendable {
         t.updatedAt = Clock.nowMillis()
         if t.id == nil { t.sortOrder = try await db.read { try Int.fetchOne($0, sql: "SELECT COALESCE(MAX(sortOrder), -1) + 1 FROM tracker") ?? 0 } }
         let row = t
-        return try await db.write { db in var r = row; return try r.saved(db) }
+        return try await db.write { db in
+            // A higher "times a day" keeps the days already done: they were complete under the old
+            // goal, so they're raised to the new one instead of turning partial (and breaking the streak).
+            if let id = row.id, let old = try Int.fetchOne(db, sql: "SELECT MAX(dailyTarget, 1) FROM tracker WHERE id = ?", arguments: [id]),
+               row.target > old {
+                try db.execute(sql: "UPDATE entry SET value = ?, updatedAt = ? WHERE trackerId = ? AND value >= ?",
+                               arguments: [row.target, row.updatedAt, id, old])
+            }
+            var r = row; return try r.saved(db)
+        }
     }
 
     /// Raw write: keeps `updatedAt` (0 for rows from the cloud).

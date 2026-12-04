@@ -89,6 +89,8 @@ private struct HabitThemeModifier: ViewModifier {
         let palette = (dark ?? (scheme == .dark)) ? Ink.dark : Ink.light
         content
             .environment(\.palette, palette)
+            // Ink, not system blue, wherever iOS tints: date pickers, toolbar confirm buttons, toggles.
+            .tint(palette.ink)
             .foregroundStyle(palette.ink)
             .background(palette.background)
             .preferredColorScheme(dark.map { $0 ? .dark : .light })

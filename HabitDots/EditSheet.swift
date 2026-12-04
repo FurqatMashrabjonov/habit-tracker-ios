@@ -11,7 +11,7 @@ struct Template: Hashable {
     var schedule: Schedule = .daily
 
     static let all: [Template] = [
-        .init(name: "Drink water", icon: "drop", cue: "8 glasses through the day"),
+        .init(name: "Drink water", icon: "drop", cue: "Enough through the day"),
         .init(name: "Read 20 pages", icon: "book-open", cue: "Make time for a good book"),
         .init(name: "Morning run", icon: "person-simple-run"),
         .init(name: "Meditate", icon: "flower-lotus", cue: "10 quiet minutes"),

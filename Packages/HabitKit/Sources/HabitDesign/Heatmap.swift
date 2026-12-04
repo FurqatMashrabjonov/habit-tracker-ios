@@ -103,13 +103,15 @@ public struct FitHeatmap: View, Animatable {
                 let step = cell * 1.2
                 Canvas { ctx, _ in
                     if labels {
-                        // A month label over the first week whose Monday is in a new month (not the cut-off first column).
+                        // A month label over the week its 1st falls in (not the cut-off first column), so the
+                        // current month shows from its first day; the last column's label ends at the wall's edge.
                         let font = Font.system(size: 9.5, weight: .medium, design: .monospaced)
                         for w in 1..<max(weeks, 1) {
-                            let monday = start + 7 * w
-                            if monday.month != (monday - 7).month {
-                                ctx.draw(Text(Words.months[monday.month - 1].prefix(3)).font(font).foregroundStyle(palette.dim),
-                                         at: CGPoint(x: step * CGFloat(w), y: 5), anchor: .leading)
+                            let monday = start + 7 * w, sunday = monday + 6
+                            if sunday.month != (monday - 1).month {
+                                let last = w == weeks - 1
+                                ctx.draw(Text(Words.months[sunday.month - 1].prefix(3)).font(font).foregroundStyle(palette.dim),
+                                         at: CGPoint(x: step * CGFloat(w) + (last ? cell : 0), y: 5), anchor: last ? .trailing : .leading)
                             }
                         }
                     }
@@ -212,11 +214,13 @@ public struct LabeledHeatmap: View {
                 let start = today.weekStart - 7 * (weeks - 1)
                 let label = Font.system(size: 11, weight: .medium, design: .monospaced)
                 ZStack(alignment: .topLeading) {
-                    // A month label sits over the first week whose Monday falls in a new month.
+                    // A month label sits over the week its 1st falls in; the last column's ends at the edge.
                     ForEach(1..<max(weeks, 1), id: \.self) { w in
-                        let monday = start + 7 * w
-                        if monday.month != (monday - 7).month {
-                            Text(Words.months[monday.month - 1].prefix(3)).font(label).foregroundStyle(palette.dim)
+                        let monday = start + 7 * w, sunday = monday + 6
+                        if sunday.month != (monday - 1).month {
+                            Text(Words.months[sunday.month - 1].prefix(3)).font(label).foregroundStyle(palette.dim)
+                                .fixedSize()
+                                .frame(width: cell, alignment: w == weeks - 1 ? .trailing : .leading)
                                 .offset(x: side + step * CGFloat(w))
                         }
                     }

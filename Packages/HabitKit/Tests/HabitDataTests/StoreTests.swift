@@ -20,6 +20,20 @@ import HabitDomain
         }
     }
 
+    @Test func raisingTheDailyGoalKeepsDoneDaysDone() async throws {
+        let s = try store()
+        var water = try await s.save(Tracker(name: "Water", icon: "drop"))
+        try await s.setValue(1, of: water.id!, on: today.advanced(by: -1))
+        try await s.toggleRest(water.id!, on: today.advanced(by: -2))
+        water.dailyTarget = 3
+        water = try await s.save(water)
+        #expect(try await s.value(of: water.id!, on: today.advanced(by: -1)) == 3) // still done
+        #expect(try await s.value(of: water.id!, on: today.advanced(by: -2)) == Entry.rest) // rest day untouched
+        water.dailyTarget = 1
+        water = try await s.save(water) // lowering changes nothing: 3 ≥ 1 is still done
+        #expect(try await s.value(of: water.id!, on: today.advanced(by: -1)) == 3)
+    }
+
     @Test func quickTogglesAndCounts() async throws {
         let s = try store()
         let read = try await s.save(Tracker(name: "Read", icon: "book-open"))
