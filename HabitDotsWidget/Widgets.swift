@@ -72,6 +72,13 @@ private extension View {
 }
 
 
+/// The list widgets' rows (Checklist, Inbox List): one height and one control size everywhere, and
+/// as many rows as the widget's height holds, so no size leaves a gap at the bottom.
+enum WidgetRow {
+    static let height: CGFloat = 26, spacing: CGFloat = 4, header: CGFloat = 26, control: CGFloat = 26
+    static func fit(_ h: CGFloat) -> Int { max(Int((h - header) / (height + spacing)), 1) }
+}
+
 private struct IconTile: View {
     let icon: String
     let size: CGFloat
@@ -291,19 +298,26 @@ struct ChecklistView: View {
         let p = WidgetPalette.resolve(entry.config.look, scheme: scheme, accented: renderingMode == .accented || forceAccented).dots(entry.config.dots.shape)
         let rows = entry.config.rows
         let counted = entry.habits.filter { !$0.off || $0.done }
-        let limit = family == .systemLarge ? 8 : 3
-        VStack(alignment: .leading, spacing: 6) {
+        GeometryReader { geo in
+        let fit = WidgetRow.fit(geo.size.height)
+        let limit = fit
+        VStack(alignment: .leading, spacing: WidgetRow.spacing) {
             HStack {
                 Text("Today").font(p.font(15, .bold))
                 Spacer()
+                // The ones that don't fit are counted up here, so every row below is a habit.
+                if entry.habits.count > limit {
+                    Text("+\(entry.habits.count - limit) more  ·").font(p.font(13)).foregroundStyle(p.dim)
+                }
                 Text("\(counted.filter(\.done).count)/\(counted.count)").font(p.font(13, .bold)).foregroundStyle(p.dim)
             }
+            .frame(height: WidgetRow.header)
             if entry.habits.isEmpty {
                 Text("Add a habit in the app").font(p.font(13)).foregroundStyle(p.dim).frame(maxHeight: .infinity)
             }
             ForEach(entry.habits.prefix(limit), id: \.id) { h in
                 HStack(spacing: 10) {
-                    if rows == .regular { IconTile(icon: h.icon, size: 26, p: p) }
+                    if rows == .regular { IconTile(icon: h.icon, size: WidgetRow.control, p: p) }
                     Text(h.name).font(p.font(14)).lineLimit(1)
                     if rows == .regular {
                         if h.off { Text("Day off").font(p.font(11)).foregroundStyle(p.dim) } else { Streak(days: h.streak, p: p) }
@@ -311,17 +325,15 @@ struct ChecklistView: View {
                     Spacer(minLength: 4)
                     if rows == .dots { WidgetWeek(data: h.progress, today: entry.today, shape: p.dots, ink: p.ink).frame(width: 90, height: 11) }
                     Button(intent: ToggleHabit(id: h.id)) {
-                        WidgetCheck(done: h.done, partial: h.partial, tick: p.tick).frame(width: 26, height: 26)
+                        WidgetCheck(done: h.done, partial: h.partial, tick: p.tick).frame(width: WidgetRow.control, height: WidgetRow.control)
                     }
                     .buttonStyle(.plain)
                 }
-                .frame(maxHeight: 30)
+                .frame(height: WidgetRow.height)
                 .opacity(h.off && !h.done ? 0.5 : 1)
             }
             Spacer(minLength: 0)
-            if entry.habits.count > limit {
-                Text("+\(entry.habits.count - limit) more").font(p.font(11)).foregroundStyle(p.dim)
-            }
+        }
         }
         .widgetLook(p)
     }
@@ -374,7 +386,7 @@ struct InboxProvider: AppIntentTimelineProvider {
         let today = Day.today
         // One-off tasks only: the Inbox is for things done once; repeating ones live in the app (as on Android).
         let oneOff = all.filter { $0.repeat == nil }
-        let shown = config.show == .inbox ? oneOff : oneOff.filter { $0.dueDate.map { $0 <= today } == true }
+        let shown = oneOff // ponytail: "Show: Today" dropped 2026-12-04, quick adds are dated today so it matched Inbox
         // The app's Inbox order menu: today (and later) before overdue, when chosen.
         let late = { (t: Task) in t.dueDate.map { $0 < today } == true }
         let tasks = Shared.defaults.bool(forKey: "inboxTodayFirst") ? shown.filter { !late($0) } + shown.filter(late) : shown
@@ -410,20 +422,22 @@ struct InboxWidgetView: View {
 
     @ViewBuilder private var list: some View {
         let p = WidgetPalette.resolve(entry.config.look, scheme: scheme, accented: renderingMode == .accented || forceAccented)
-        let limit = family == .systemLarge ? 8 : 3
         let now = Calendar.current.dateComponents([.hour, .minute], from: Date())
-        VStack(alignment: .leading, spacing: 6) {
+        GeometryReader { geo in
+        let limit = WidgetRow.fit(geo.size.height)
+        VStack(alignment: .leading, spacing: WidgetRow.spacing) {
             HStack {
-                Text(entry.config.show == .inbox ? "Inbox" : "Today").font(p.font(15, .bold))
+                Text("Inbox").font(p.font(15, .bold))
                 Text("\(entry.tasks.count)").font(p.font(13, .bold)).foregroundStyle(p.dim)
                 Spacer()
                 Link(destination: URL(string: "habitdots://add-task")!) {
-                    Image("Icons/ui-plus").resizable().frame(width: 14, height: 14)
-                        .frame(width: 24, height: 24).background(p.tile, in: Circle())
+                    Image("Icons/ui-plus").resizable().frame(width: 15, height: 15)
+                        .frame(width: WidgetRow.control, height: WidgetRow.control).background(p.tile, in: Circle())
                 }
             }
+            .frame(height: WidgetRow.header)
             if entry.tasks.isEmpty {
-                Text(entry.config.show == .inbox ? "No tasks" : "All clear for today").font(p.font(13)).foregroundStyle(p.dim).frame(maxWidth: .infinity, maxHeight: .infinity)
+                Text("No tasks").font(p.font(13)).foregroundStyle(p.dim).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             ForEach(entry.tasks.prefix(limit), id: \.id) { t in
                 let overdue = t.overdue(today: entry.today, now: ClockTime(now.hour ?? 0, now.minute ?? 0))
@@ -431,7 +445,7 @@ struct InboxWidgetView: View {
                     .compactMap { $0 }.joined(separator: "  ·  ")
                 HStack(spacing: 10) {
                     Button(intent: CompleteTask(id: t.id ?? 0)) {
-                        WidgetCheck(done: false, tick: p.tick).frame(width: 24, height: 24)
+                        WidgetCheck(done: false, tick: p.tick).frame(width: WidgetRow.control, height: WidgetRow.control)
                     }
                     .buttonStyle(.plain)
                     Text(t.title).font(p.font(14)).lineLimit(1)
@@ -439,13 +453,16 @@ struct InboxWidgetView: View {
                     // Overdue is bold ink, never red.
                     if !meta.isEmpty { Text(meta).font(p.font(11, overdue ? .bold : .medium)).foregroundStyle(overdue ? p.text : p.dim).lineLimit(1) }
                 }
-                .frame(maxHeight: 30)
+                .frame(height: WidgetRow.height)
             }
             // Done today, struck through, in the room the open ones leave.
             ForEach(entry.done.prefix(max(limit - entry.tasks.count, 0)), id: \.id) { t in
-                Text(t.title).font(p.font(14)).strikethrough().foregroundStyle(p.dim).lineLimit(1).frame(maxHeight: 30)
+                // Lined up with the open titles (past the check), as on the open rows.
+                Text(t.title).font(p.font(14)).strikethrough().foregroundStyle(p.dim).lineLimit(1)
+                    .padding(.leading, WidgetRow.control + 10).frame(height: WidgetRow.height)
             }
             Spacer(minLength: 0)
+        }
         }
         .widgetLook(p)
         .widgetURL(URL(string: "habitdots://inbox")!)
@@ -465,11 +482,13 @@ private struct PlainInbox: View {
         let ink = dark ? Color(hex: 0x1F1E1B) : Color(hex: 0xF2F2F0)
         let dim = ink.opacity(0.55)
         let add = entry.config.addButton
-        let fit = (family == .systemLarge ? 9 : 4) - (add == .bottom ? 1 : 0) // top "+" no longer takes a row
+        // As many lines as the widget's height holds (a line is 32 pt), not a fixed count per size.
+        GeometryReader { geo in
+        let fit = Int(geo.size.height / Self.lineHeight) - (add == .bottom ? 1 : 0)
         let lines = (entry.tasks.map { ($0, false) } + entry.done.map { ($0, true) }).prefix(max(fit, 1))
         VStack(alignment: .leading, spacing: 0) {
             if lines.isEmpty {
-                Text(entry.config.show == .inbox ? "No tasks" : "All clear for today").font(.system(size: 18, weight: .medium)).foregroundStyle(dim)
+                Text("No tasks").font(.system(size: 18, weight: .medium)).foregroundStyle(dim)
             }
             ForEach(Array(lines), id: \.0.id) { t, isDone in
                 if isDone || t.id == entry.settling {
@@ -481,6 +500,8 @@ private struct PlainInbox: View {
             if add == .bottom {
                 Link(destination: URL(string: "habitdots://add-task")!) { line("+  New task", color: dim, struck: false) }
             }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         // The words start at the top; the "+" sits beside the first line instead of taking a row.
         .padding(.trailing, add == .top ? 38 : 0)
@@ -500,9 +521,11 @@ private struct PlainInbox: View {
         .widgetURL(URL(string: "habitdots://inbox")!)
     }
 
+    private static let lineHeight: CGFloat = 32
+
     private func line(_ text: String, color: Color, struck: Bool) -> some View {
         Text(text).font(.system(size: 20, weight: .medium)).strikethrough(struck).foregroundStyle(color)
-            .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
+            .lineLimit(1).frame(maxWidth: .infinity, minHeight: Self.lineHeight, maxHeight: Self.lineHeight, alignment: .leading)
     }
 }
 

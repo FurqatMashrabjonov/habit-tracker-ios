@@ -8,6 +8,7 @@ Research on Apple's HIG, WWDC25 sessions, Apple Design Awards, top habit apps an
 - **#7 tab pill minimizes on scroll: done 2026-12-04** (Habits and Inbox; morphs to the current tab in a glass circle, back on scroll up, at the top or on tap). Not committed yet.
 - 2026-12-04 also: Liquid Glass polish (Detail edit + menu in one capsule, flat calendar arrows, ✓ confirm buttons), iOS lock-screen wallpaper removed, quick capture moved into onboarding step 5 (theme-aware demo, Action Button or Back Tap by device).
 - **QA backlog 1–11 fixed 2026-12-04** (onboarding "Tap the box" removed instead of fixed), plus from SyncTasks: pull-to-sync for sync users with a top "Syncing N changes… / Synced / Up to date" pill, Upcoming grouped by day, "New task" button on the empty Inbox, paywall trust line.
+- 2026-12-04 later (not committed yet): paywall variant A (own wall hero, glass plan switch, "Support indie development" perk), one real-proportion `PhoneMockup` for onboarding + quick-capture demo, "Added to Inbox" snippet after quick capture, Google G icon on sign-in rows, Card style sheet replaced by a native View menu, Inbox widget "Show" option dropped, widgets share one row/control size and fill their height, Dots option hidden where nothing draws dots, tappable links in habit descriptions, Detail: Edit and More as separate 44 pt buttons, Notes moved up with a "Today" note card.
 - Next: App Store submission (listing text, build 3, TestFlight, review), then prompt moments (rate / share / Pro), then #4 interactive snippet, #5 Live Activity, #6 signature checkbox, #8 accessibility.
 
 ## The takeaway
@@ -32,6 +33,8 @@ A great iOS app does three things: fits the system (Liquid Glass, widgets, Siri,
 | 8 | **Accessibility: Reduce Motion, Dynamic Type** | Matters for review and Design Awards | `reduceMotion` in 1 place | ½ day |
 | 9 | Apple Watch app + complications | The natural device for a one-tap check | none | ~1 week, later |
 | 10 | On-device AI (Foundation Models): weekly reflection from notes | Private, no server; new Pro value | none | later |
+| 12 | **Lock Screen widgets redesign (Year in dots)** | The user finds the current accessory widgets ugly (2026-12-04): kept out of the 1.0 store screenshots. Redesign the rectangular, circular and inline Year widgets for the next version, then add a Lock Screen screenshot | rectangular grid + "2/4 today · 338/365" in mono, ring, inline | ½–1 day, 1.1 |
+| 11 | **Voice to Inbox, on device** | Todoist's Ramble does it in the cloud (Gemini 2.5 Flash Live via Vertex AI, needs internet). Ours fully local: `SpeechAnalyzer` (iOS 26) for speech to text, then Foundation Models with `@Generable` to split one ramble into tasks with title, date and time. No server, no cost, private. Apple Intelligence phones only (iPhone 15 Pro and later); others get plain dictation as one task. Entry: a mic in the add-task sheet and an "Add by voice" App Shortcut / Action Button | none | 1–2 days, after 1.0 |
 
 **Order:** #1 before App Store review. #2 + #3 + #4 together as 1.1 ("check a habit with the Action Button"), which doubles as launch video content. Then #5, #6, #7, #8.
 

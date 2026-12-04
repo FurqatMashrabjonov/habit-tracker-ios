@@ -91,13 +91,31 @@ struct AddInboxTask: AppIntent {
     static let authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
     @Parameter(title: "Task", requestValueDialog: "What to add?") var text: String
 
-    func perform() async throws -> some IntentResult & ProvidesDialog {
+    /// The confirmation shows as a snippet card (on the lock screen too), so it's clear the task landed.
+    func perform() async throws -> some IntentResult & ProvidesDialog & ShowsSnippetView {
         let title = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(textMax))
-        guard !title.isEmpty else { return .result(dialog: "Nothing added") }
+        guard !title.isEmpty else { return .result(dialog: "Nothing added", view: AddedSnippet(title: nil)) }
         let store = try HabitStore(path: Shared.databasePath)
         _ = try await store.save(Task(title: title))
         WidgetCenter.shared.reloadTimelines(ofKind: "inbox")
-        return .result(dialog: "Added to Inbox")
+        return .result(dialog: "Added to Inbox", view: AddedSnippet(title: title))
+    }
+}
+
+/// "✓ Added to Inbox" with the task's title, in the app's black and white.
+struct AddedSnippet: View {
+    let title: String?
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: title == nil ? "xmark.circle.fill" : "checkmark.circle.fill")
+                .font(.system(size: 28)).foregroundStyle(.primary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title == nil ? "Nothing added" : "Added to Inbox").font(.headline)
+                if let title { Text(title).font(.subheadline).foregroundStyle(.secondary).lineLimit(2) }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(16)
     }
 }
 
@@ -168,6 +186,14 @@ struct HabitWidgetConfig: WidgetConfigurationIntent {
     @Parameter(title: "Layout", default: .wall) var layout: HabitLayoutOption
     @Parameter(title: "Look", default: .auto) var look: WidgetLook
     @Parameter(title: "Dots", default: .auto) var dots: DotsOption
+    // Dots only where the layout draws dots: This month and Weekly bars have none.
+    static var parameterSummary: some ParameterSummary {
+        When(\.$layout, .oneOf, [.ring, .bars]) {
+            Summary { \.$habit; \.$layout; \.$look }
+        } otherwise: {
+            Summary { \.$habit; \.$layout; \.$look; \.$dots }
+        }
+    }
 }
 
 struct ChecklistConfig: WidgetConfigurationIntent {
@@ -175,15 +201,14 @@ struct ChecklistConfig: WidgetConfigurationIntent {
     @Parameter(title: "Rows", default: .regular) var rows: RowStyleOption
     @Parameter(title: "Look", default: .auto) var look: WidgetLook
     @Parameter(title: "Dots", default: .auto) var dots: DotsOption
-}
-
-/// Every open task, or only one-off tasks due today and overdue (as on Android).
-enum InboxShowOption: String, AppEnum {
-    case inbox, today
-    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Show"
-    static let caseDisplayRepresentations: [InboxShowOption: DisplayRepresentation] = [
-        .inbox: "Inbox", .today: "Today",
-    ]
+    // Only "Name and last 7 days" rows draw dots, so only they offer the shape.
+    static var parameterSummary: some ParameterSummary {
+        When(\.$rows, .equalTo, .dots) {
+            Summary { \.$rows; \.$look; \.$dots }
+        } otherwise: {
+            Summary { \.$rows; \.$look }
+        }
+    }
 }
 
 /// List: the card with checks. Plain: no card, open tasks in large type on the wallpaper (as on Android).
@@ -216,7 +241,6 @@ enum AddButtonOption: String, AppEnum {
 
 struct InboxConfig: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "Inbox"
-    @Parameter(title: "Show", default: .inbox) var show: InboxShowOption
     @Parameter(title: "Style", default: .list) var style: InboxStyleOption
     @Parameter(title: "Done today", default: .auto) var doneToday: DoneTodayOption
     @Parameter(title: "Add button (Plain)", default: .top) var addButton: AddButtonOption

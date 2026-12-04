@@ -467,7 +467,8 @@ struct SyncPage: View {
                     .font(Type.bodyMedium).foregroundStyle(palette.dim).padding(.horizontal, 4).padding(.bottom, 12)
                 if store.active {
                     AppleSignInButton { act("Couldn't sign in", "Signed in") { try await sync.signInWithApple() } }
-                    RowGroup { Row(label: "Sign in with Google", icon: "ui-cloud", chevron: false) { act("Couldn't sign in", "Signed in") { try await sync.signInWithGoogle() } } }
+                    RowGroup { Row(label: "Sign in with Google", icon: "google-g", chevron: false) { act("Couldn't sign in", "Signed in") { try await sync.signInWithGoogle() } } }
+                    FootNote("Use Google if you also use HabitDots on Android.")
                 } else {
                     RowGroup { Row(label: "Get Pro", icon: "ui-sparkle-fill") { paywall = true } }
                 }

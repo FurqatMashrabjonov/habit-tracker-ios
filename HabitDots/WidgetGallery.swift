@@ -47,7 +47,7 @@ struct WidgetGallery: View {
             .padding(.vertical, 30)
             .frame(maxWidth: .infinity)
         }
-        .background(LinearGradient(colors: [Color(hex: 0x8A7F70), Color(hex: 0x3B3631)], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
+        .background(Rectangle().fill(background).ignoresSafeArea())
         .task {
             let store = AppModel.shared.store
             habits = (try? await store.db.read { try Snapshot.habits($0, today: Day.today) }) ?? []
@@ -55,6 +55,13 @@ struct WidgetGallery: View {
             done = (try? await store.db.read { try Snapshot.doneToday($0, today: Day.today) }) ?? []
             if let y = try? await store.db.read({ try YearDots.load($0) }) { year = y }
         }
+    }
+
+    /// `-galleryBG RRGGBB`: one flat colour behind the widgets, so store screenshots can cut them out cleanly.
+    private var background: AnyShapeStyle {
+        let a = CommandLine.arguments
+        if let i = a.firstIndex(of: "-galleryBG"), i + 1 < a.count, let v = UInt32(a[i + 1], radix: 16) { return AnyShapeStyle(Color(hex: v)) }
+        return AnyShapeStyle(LinearGradient(colors: [Color(hex: 0x8A7F70), Color(hex: 0x3B3631)], startPoint: .top, endPoint: .bottom))
     }
 
     private func config(_ layout: HabitLayoutOption) -> HabitWidgetConfig { let c = HabitWidgetConfig(); c.layout = layout; c.look = look; return c }

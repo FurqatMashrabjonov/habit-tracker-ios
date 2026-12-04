@@ -1,6 +1,36 @@
-# HabitDots handoff — updated 2026-12-03
+# HabitDots handoff — updated 2026-12-04
 
 Where both apps stand, what was decided, and what comes next. Same file in both repos.
+
+## Read first: state on 2026-12-04 (evening)
+
+**Goal unchanged: submit iOS 1.0 by Dec 15–17.** Coding for 1.0 is done; what is left is store work (screenshots, listing, build 3, TestFlight, review). All of the below is committed and pushed in this commit; installed on the iPhone except the last widget row tweak.
+
+### Done 2026-12-04 (iOS)
+- **Paywall variant A**: the user's own longest streak wall as the hero ("Keep every dot."), perks as rows (unlimited habits, sync, evening check-in, support indie development), Free vs Pro table, glass Lifetime/Yearly switch with a sliding lens, "No ads, no tracking." Light/dark, no black slab.
+- **PhoneMockup.swift**: one iPhone drawn to real 16 Pro Max proportions (band 0.7 %, bezel 2 %, screen radius 14.1 %, island 28.6 × 8.4 %). Used by onboarding (widgets inside a phone) and the quick-capture demo.
+- **Quick capture**: "Added to Inbox" snippet card after `AddInboxTask` (lock screen too).
+- **Google G icon** on the Google sign-in rows (Settings, onboarding "Returning").
+- **Card style**: the sheet is gone; the header button is a native iOS menu (Dot wall / Last 7 days / Name only, ✓ on the one in use, icon shows the current style).
+- **Widgets**: Inbox "Show" (Inbox/Today) option removed (quick adds are dated today, so both looked the same); Plain Inbox fills its height (lines from GeometryReader, 32 pt each); Checklist + Inbox List share `WidgetRow` (row 26, spacing 4, header 26, control 26) and show as many rows as fit; Checklist's "+N more" moved into the header (no empty gap); done tasks in Inbox List line up with titles; Dots option hidden where nothing draws dots (`parameterSummary`).
+- **Habit detail**: Edit and More are two separate 44 pt glass buttons (were cramped in one capsule); Notes moved up under the stats with a big "Today" note card; links in the description are tappable (`NSDataDetector`).
+- **Demo data** (`-demo`) richer for screenshots: 8 open + 2 done tasks, today half done. **WidgetGallery** takes `-galleryBG RRGGBB` (flat background to cut widgets out).
+- **PLAN.md**: #11 Voice to Inbox on device (SpeechAnalyzer + Foundation Models; Todoist Ramble is cloud Gemini), #12 Lock Screen widgets redesign (user finds them ugly; keep them out of 1.0 screenshots).
+
+### In progress: App Store screenshots (`AppStore/shots/`)
+- `compose.py` builds 1320×2868 PNGs (6.9"): white ground, one bold headline (system font), the app inside a phone drawn to PhoneMockup proportions, clean 9:41 status bar. `raw/` = simulator captures, `cut/` = widgets cut from the gallery, `out/01–06.png` = current draft.
+- Rules from the user: **no Pro / Free / prices / money** in screenshots; **no Lock Screen widgets**; style like SyncTasks (minimal, black and white); must look **real**.
+- Feedback on the draft: shots 1, 4, 5, 6 (Today, Detail, Inbox, Dark) OK. Shots 2–3 (home screen) **rejected**: the grey fake wallpaper was ugly. New approach, half done: use the **real simulator Home Screen** with real HabitDots widgets and a **lighter wallpaper**.
+  - Done in the simulator (iPhone 18 Pro Max, 2819EC50…): Maps + Calendar widgets removed; added HabitDots Checklist (medium), Habit (medium, Drink water), Habit (small, Drink water). Apps Calendar/Photos/Maps/News and the dock (Safari, Messages) are still on page 1: remove them or push them off with more widgets.
+  - Wallpaper: `AppStore/shots/wallpaper-light.png` (soft near-white waves) was added to the simulator's Photos (`simctl addmedia`). Was in Edit Wallpaper → Photo when the session ended (screen went black: the photo picker was loading). Finish: pick the image, set as wallpaper pair, Done.
+  - Then: set one small widget to the Streak layout (long press → Edit Widget), add a **large Plain Inbox** for the "Plain words" shot (user wants Plain bigger), take `simctl io screenshot`, and frame the real captures in `compose.py` instead of the composed `home()` screens.
+  - Simulator taps lag: tap, wait 2–3 s, then screenshot. Long press works with duration 1.5.
+- Quick capture shot: no real capture yet (system prompt can't be driven in the simulator); ask the user for an iPhone screenshot if wanted.
+
+### Next, in order
+1. Finish screenshots 2–3 as above, re-render, show the user.
+2. `AppStore/listing.md`: drop "Home Screen widget looks" from Pro, add quick capture (free), review notes: sync sign-in with Apple or Google.
+3. Build number 2 → 3 (`project.yml`), Release build check, archive + upload **only when the user says so**, TestFlight check by the user, Add for Review (1.0 + `pro_yearly` + `pro_lifetime`), upload the new screenshots.
 
 ## Read first: state on 2026-12-03
 

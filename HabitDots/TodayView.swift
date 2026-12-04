@@ -454,89 +454,29 @@ struct AddButton: View {
 
 /// Round header button with a soft press bounce.
 /// A round button by the add button, like Settings: its icon is the card style in use; a tap opens the picker.
+/// The header's view switch: a plain iOS menu (like Files' "View as"), one tap to pick, a check on
+/// the one in use; the button's own icon shows the current style.
 struct CardStyleButton: View {
     let sample: HabitRow?
-    @State private var picking = false
     @AppStorage("cards") private var cards = CardStyle.wall
-    var body: some View {
-        RoundIconButton(icon: cards == .wall ? "ui-cards-wall" : cards == .compact ? "ui-squares-four" : "ui-list",
-                        label: "Card style, \(cards.label)") { picking = true }
-            .sheet(isPresented: $picking) { CardStylePicker(sample: sample) }
-    }
-}
-
-/// Every card style drawn with the user's own first habit, so the choice is made by looking, not
-/// by reading. Pro styles carry a lock and open the paywall.
-struct CardStylePicker: View {
-    let sample: HabitRow?
-    @AppStorage("cards") private var cards = CardStyle.wall
-    @State private var store = Store.shared
-    @State private var paywall = false
-    @Environment(AppModel.self) private var model
     @Environment(\.palette) private var palette
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 28) {
-                    ForEach(CardStyle.allCases, id: \.self) { s in
-                        let on = cards == s
-                        VStack(alignment: .leading, spacing: 8) {
-                            // The name over its card; the one in use reads in ink and says so.
-                            HStack(spacing: 0) {
-                                Text(s.label).font(Type.titleSmall).foregroundStyle(on ? palette.ink : palette.dim)
-                                Text("  ·  " + s.note).font(Type.bodySmall).foregroundStyle(palette.dim).lineLimit(1)
-                                Spacer(minLength: 8)
-                                if on {
-                                    Text("In use").font(Type.labelSmall).foregroundStyle(palette.onInk)
-                                        .padding(.horizontal, 8).padding(.vertical, 3).background(palette.ink, in: Capsule())
-                                }
-                            }
-                            .padding(.horizontal, 4)
-                            // The real card on a slab of its own, so the three never run together;
-                            // the whole slab is the choice: one tap and it's done.
-                            Button {
-                                cards = s
-                                dismiss()
-                            } label: {
-                                HabitCard(row: sample ?? Self.demo(today: model.today), today: model.today, style: s) {}
-                                    .allowsHitTesting(false)
-                                    .padding(14)
-                                    .background(palette.ink.opacity(on ? 0.14 : 0.05), in: RoundedRectangle(cornerRadius: Radius.medium + 10, style: .continuous))
-                                    // The card ignores touches; this layer takes them for the whole slab.
-                                    .overlay(Color.clear.contentShape(Rectangle()))
-                            }
-                            .buttonStyle(Bouncy(scale: 0.97))
-                            .accessibilityLabel(s.label + (on ? ", in use" : ""))
-                        }
-                    }
-                }
-                .padding(16)
-            }
-            .background(palette.surfaceLow)
-            .navigationTitle("Card style")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button { dismiss() } label: { Image("Icons/ui-x").resizable().frame(width: 18, height: 18) }.accessibilityLabel("Close")
+        Menu {
+            Picker("View", selection: $cards.animation(.snappy)) {
+                ForEach(CardStyle.allCases, id: \.self) { s in
+                    Label { Text(s.label); Text(s.note) } icon: { Image("Icons/\(s.icon)") }.tag(s)
                 }
             }
+        } label: {
+            Image("Icons/\(cards.icon)").resizable().frame(width: 22, height: 22)
+                .foregroundStyle(palette.ink)
+                .frame(width: 44, height: 44)
+                .glassCircle(fallback: palette.tile)
         }
-        .textCap()
-        .presentationCornerRadius(Radius.sheet)
-        .fullScreenCover(isPresented: $paywall) { Paywall() }
+        .menuOrder(.fixed)
         .sensoryFeedback(.selection, trigger: cards)
-    }
-
-    /// With no habits yet, a sample one so the previews still mean something.
-    static func demo(today: Day) -> HabitRow {
-        var t = Tracker(name: "Read 20 pages", icon: "book-open")
-        t.cue = "Make time for a good book"
-        var progress: [Day: Double] = [:]
-        for i in 0..<120 where (i * 37) % 11 < 8 { progress[today - i] = 1 }
-        progress[today] = 0
-        return HabitRow(tracker: t, progress: progress, todayCount: 0, streak: 12, mustNotMiss: false)
+        .accessibilityLabel("View, \(cards.label)")
     }
 }
 

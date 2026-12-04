@@ -3,27 +3,33 @@ import HabitData
 import HabitDesign
 import HabitDomain
 
-/// What Pro adds, in three beats, as on Android: a carousel up top that shows it off (it turns by
-/// itself and can be swiped), then every feature again as a row that comes in as you scroll, then
-/// what stays free. The plan switch and the button stay pinned at the bottom, and the button names
+/// What Pro adds, in three beats: your own wall up top ("Keep every dot"), the perks as rows that
+/// come in as you scroll, then what stays free. The plan switch and the button stay pinned at the bottom, and the button names
 /// the plan picked. Lifetime comes first: it is what people buy.
 struct Paywall: View {
     @Environment(\.palette) private var palette
     @Environment(\.dismiss) private var dismiss
     @State private var store = Store.shared
     @State private var choice = Store.lifetime
+    @Namespace private var plan
     @State private var busy = false
     @State private var message: String?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Carousel { dismiss() }
+                YourWall { dismiss() }
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("HabitDots Pro").font(Type.headlineSmall)
                     Text("Everything you see is free: tracking, every widget, reminders and your data, with up to \(Store.freeHabits) habits. Pro adds:")
                         .font(Type.bodyMedium).foregroundStyle(palette.dim)
-                    ForEach(ProFeature.all) { f in FeatureRow(f: f).reveal() }
+                    VStack(alignment: .leading, spacing: 16) {
+                        PerkRow(symbol: "infinity", title: "Unlimited habits", note: "As many walls as you like")
+                        PerkRow(symbol: "arrow.triangle.2.circlepath", title: "Sync", note: "The same dots on iPhone and Android")
+                        PerkRow(symbol: "moon.stars", title: "Evening check-in", note: "A nudge only when today is still open")
+                        PerkRow(symbol: "heart", title: "Support indie development", note: "One person builds HabitDots; Pro keeps it going")
+                    }
+                    .padding(.vertical, 4)
+                    .reveal()
                     FreeVsPro().reveal()
                     HStack(spacing: 18) {
                         Button("Restore purchase") {
@@ -38,11 +44,7 @@ struct Paywall: View {
             }
         }
         .scrollIndicators(.hidden)
-        // No bounce past the end: the live pictures kept redrawing while the page bounced.
         .scrollBounceBehavior(.basedOnSize, axes: .vertical)
-        // The carousel's black runs up under the camera; the status bar is hidden, so nothing dark sits on it.
-        .ignoresSafeArea(edges: .top)
-        .statusBarHidden()
         .foregroundStyle(palette.ink)
         .background(palette.background)
         .safeAreaInset(edge: .bottom, spacing: 0) { buyBar }
@@ -60,12 +62,10 @@ struct Paywall: View {
         let lifetime = store.price(Store.lifetime) ?? "$19.99"
         let yearly = store.price(Store.yearly) ?? "$9.99"
         return VStack(spacing: 8) {
-            HStack(spacing: 0) {
+            planSwitch {
                 pill(Store.lifetime, "Lifetime · \(lifetime)", "Pay once")
                 pill(Store.yearly, "Yearly · \(yearly)", trial.map { "\($0) days free" } ?? "\(store.monthlyOfYearly ?? "$0.67") / month")
             }
-            .padding(3)
-            .background(palette.tile, in: Capsule())
             Button {
                 busy = true
                 _Concurrency.Task {
@@ -103,6 +103,28 @@ struct Paywall: View {
         .background(palette.background.shadow(.drop(color: .black.opacity(0.12), radius: 8, y: -2)))
     }
 
+    /// The two plans in one capsule: on iOS 26 a glass track with a glass lens that slides to the
+    /// picked plan (like the tab pill); before it, a grey track with a white thumb.
+    @ViewBuilder private func planSwitch<C: View>(@ViewBuilder _ plans: () -> C) -> some View {
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: 0) {
+                HStack(spacing: 0) { plans() }.padding(3).glassEffect(.regular, in: Capsule())
+            }
+        } else {
+            HStack(spacing: 0) { plans() }.padding(3).background(palette.tile, in: Capsule())
+        }
+    }
+
+    @ViewBuilder private var selection: some View {
+        if #available(iOS 26.0, *) {
+            Capsule().fill(.clear)
+                .glassEffect(.regular.tint(palette.ink.opacity(0.06)).interactive(), in: Capsule())
+                .matchedGeometryEffect(id: "plan", in: plan)
+        } else {
+            Capsule().fill(palette.background).matchedGeometryEffect(id: "plan", in: plan)
+        }
+    }
+
     /// One plan in the pinned switch: name and price on top, its note under.
     private func pill(_ id: String, _ title: String, _ note: String) -> some View {
         let selected = choice == id
@@ -114,7 +136,7 @@ struct Paywall: View {
             }
             .foregroundStyle(palette.ink)
             .frame(maxWidth: .infinity).padding(.vertical, 8).padding(.horizontal, 6)
-            .background { if selected { Capsule().fill(palette.background) } }
+            .background { if selected { selection } }
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -122,104 +144,75 @@ struct Paywall: View {
     }
 }
 
-/// One Pro feature: its name, what it gives, its live picture and how big that is drawn in a row and on a slide.
-/// iOS has no lock-screen wallpaper (yet), so the lock screen looks slide stays on Android for now.
-private struct ProFeature: Identifiable {
-    let title: String
-    let note: String
-    let rowScale: CGFloat
-    let slideScale: CGFloat
-    let picture: () -> AnyView
-    var id: String { title }
-
-    @MainActor static let all = [
-        ProFeature(title: "Unlimited habits", note: "As many walls as you like", rowScale: 0.62, slideScale: 1.6) { AnyView(MiniWall()) },
-        ProFeature(title: "Evening check-in", note: "A nudge only when today is still open", rowScale: 0.62, slideScale: 1.5) { AnyView(MiniNudge()) },
-        ProFeature(title: "Sync", note: "The same dots on every phone", rowScale: 0.7, slideScale: 1.9) { AnyView(MiniSync()) },
-    ]
-}
-
-/// Slides on black that turn every three seconds, pause while a finger is on them, and swipe.
-private struct Carousel: View {
+/// The top of the paywall: the person's own longest-running habit as a wall that fills in, or a
+/// sample one for someone just past onboarding, under "Keep every dot." Light or dark, no black slab.
+private struct YourWall: View {
     let onClose: () -> Void
-    @State private var page: Int? = 0
-    @State private var dragging = false
-    private let features = ProFeature.all
+    @Environment(\.palette) private var palette
+    @State private var shown = 0.0
+    private let today = Day.today
+
+    private var wall: (name: String, streak: Int, data: [Day: Double]) {
+        if let row = AppModel.shared.rows?.max(by: { $0.streak < $1.streak }), row.streak >= 3 {
+            return (row.tracker.name, row.streak, row.progress)
+        }
+        let done = DemoHabit.doneDays(seed: 7, today: today, streak: 38)
+        return ("Read 20 pages", 38, Dictionary(uniqueKeysWithValues: done.map { ($0, 1.0) }))
+    }
 
     var body: some View {
-        VStack(spacing: 0) {
+        let w = wall
+        // The wall fills in from its first week to today as the paywall opens.
+        let from = today - 7 * 26
+        let cut = from + Int(Double(today.epochDay - from.epochDay) * shown)
+        VStack(alignment: .leading, spacing: 16) {
             HStack {
-                ProBadge(owned: false, onDark: true)
+                ProBadge(owned: false)
                 Spacer()
                 Button(action: onClose) {
                     Image("Icons/ui-x").resizable().frame(width: 18, height: 18)
-                        .foregroundStyle(Color(hex: 0xF2F2F0))
-                        .frame(width: 36, height: 36).glassCircle(fallback: Color(hex: 0x2A2A2A))
+                        .frame(width: 36, height: 36).glassCircle(fallback: palette.tile)
                 }
                 .accessibilityLabel("Close")
             }
-            .padding(.horizontal, 20)
-            ScrollView(.horizontal) {
-                LazyHStack(spacing: 0) {
-                    ForEach(features.indices, id: \.self) { i in
-                        slide(features[i]).containerRelativeFrame(.horizontal).id(i)
-                    }
+            VStack(alignment: .leading, spacing: 10) {
+                FitHeatmap(data: w.data.filter { $0.key <= cut }, today: today, targetCell: 12, labels: true)
+                HStack(spacing: 6) {
+                    Image("Icons/ui-fire-fill").resizable().frame(width: 14, height: 14)
+                    Text("\(w.name) · \(w.streak) days").font(Type.labelLarge)
                 }
-                .scrollTargetLayout()
+                .foregroundStyle(palette.dim)
             }
-            .scrollTargetBehavior(.paging)
-            .scrollIndicators(.hidden)
-            .scrollPosition(id: $page)
-            .onScrollPhaseChange { _, phase in dragging = phase == .interacting }
-            .frame(height: 320)
-            HStack(spacing: 6) {
-                ForEach(features.indices, id: \.self) { i in
-                    Capsule().fill(i == (page ?? 0) ? Color(hex: 0xF2F2F0) : Color(hex: 0x444444))
-                        .frame(width: i == (page ?? 0) ? 18 : 6, height: 6)
-                }
-            }
-            .animation(.snappy, value: page)
-            .padding(.top, 12)
-        }
-        .padding(.top, 62).padding(.bottom, 16) // clear of the Dynamic Island
-        .background(Color(hex: 0x0E0E0E))
-        // The pictures in light ink on the dark stage.
-        .environment(\.palette, Ink.dark)
-        .task(id: dragging) {
-            guard !dragging else { return }
-            while !_Concurrency.Task.isCancelled {
-                try? await _Concurrency.Task.sleep(for: .seconds(3))
-                guard !_Concurrency.Task.isCancelled else { return }
-                withAnimation(.easeInOut(duration: 0.45)) { page = ((page ?? 0) + 1) % features.count }
+            .padding(16)
+            .background(palette.surfaceLow, in: RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous).stroke(palette.softBorder, lineWidth: 1))
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Keep every dot.").font(Type.headlineMedium)
+                Text("HabitDots Pro: unlimited habits, sync and the evening check-in.")
+                    .font(Type.bodyMedium).foregroundStyle(palette.dim)
             }
         }
-    }
-
-    private func slide(_ f: ProFeature) -> some View {
-        VStack(spacing: 0) {
-            f.picture().fixedSize().scaleEffect(f.slideScale)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            Text(f.title).font(Type.titleLarge).foregroundStyle(Color(hex: 0xF2F2F0))
-            Text(f.note).font(Type.bodyMedium).foregroundStyle(Color(hex: 0x9B9B97)).multilineTextAlignment(.center).padding(.top, 4)
+        .padding(.horizontal, 20).padding(.top, 12)
+        .task {
+            for i in 1...30 { try? await _Concurrency.Task.sleep(for: .milliseconds(30)); shown = Double(i) / 30 }
         }
-        .padding(.horizontal, 24)
     }
 }
 
-/// A feature as a row: a small live picture, then its name and what it gives.
-private struct FeatureRow: View {
-    let f: ProFeature
+/// One perk: a symbol in a soft tile, its name and what it gives.
+private struct PerkRow: View {
+    let symbol: String
+    let title: String
+    let note: String
     @Environment(\.palette) private var palette
     var body: some View {
         HStack(spacing: 14) {
-            // Laid out at full size, then shrunk: the small box must not squeeze the picture's text.
-            f.picture().fixedSize().scaleEffect(f.rowScale)
-                .frame(width: 96, height: 76)
+            Image(systemName: symbol).font(.system(size: 18, weight: .medium))
+                .frame(width: 44, height: 44)
                 .background(palette.tile, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
-                .clipShape(RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
-                Text(f.title).font(Type.titleSmall)
-                Text(f.note).font(Type.bodySmall).foregroundStyle(palette.dim)
+                Text(title).font(Type.titleSmall)
+                Text(note).font(Type.bodySmall).foregroundStyle(palette.dim)
             }
             Spacer(minLength: 0)
         }
@@ -254,7 +247,7 @@ private struct FreeVsPro: View {
                 .padding(.vertical, 10)
             }
             // Trust lines under the table (SyncTasks does the same): what we never do, and who made it.
-            Text("No ads, no tracking. Made by one indie developer.")
+            Text("No ads, no tracking.")
                 .font(Type.bodySmall).foregroundStyle(palette.dim)
                 .frame(maxWidth: .infinity).multilineTextAlignment(.center)
                 .padding(.top, 14)
@@ -279,83 +272,3 @@ private struct Reveal: ViewModifier {
             }
     }
 }
-
-/// A clock from 0 to 1 over `period` seconds with a rest at the end, driven by the frame clock.
-private func phase(_ date: Date, period: Double, rest: Double = 1.2) -> Double {
-    min(date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: period + rest) / period, 1)
-}
-
-/// A small wall that keeps filling in, one dot at a time.
-private struct MiniWall: View {
-    @Environment(\.palette) private var palette
-    private let rows = ["1101111011", "1110111101", "0111011111", "1011110111", "1111011011"]
-    var body: some View {
-        TimelineView(.animation) { tl in
-            let t = phase(tl.date, period: 2.6)
-            let total = rows.reduce(0) { $0 + $1.filter { $0 == "1" }.count }
-            var k = 0
-            VStack(spacing: 3) {
-                ForEach(rows, id: \.self) { row in
-                    HStack(spacing: 3) {
-                        ForEach(Array(row.enumerated()), id: \.offset) { _, c in
-                            let on = c == "1" && { defer { k += 1 }; return Double(k) < t * Double(total) }()
-                            RoundedRectangle(cornerRadius: 3, style: .continuous).fill(on ? palette.ink : palette.tint).frame(width: 11, height: 11)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/// The evening check-in as the notification it is, dropping in and leaving again.
-private struct MiniNudge: View {
-    @Environment(\.palette) private var palette
-    var body: some View {
-        TimelineView(.animation) { tl in
-            let t = phase(tl.date, period: 2.4, rest: 0.6)
-            let k = t < 0.2 ? t / 0.2 : t > 0.8 ? (1 - t) / 0.2 : 1
-            let e = 1 - pow(1 - k, 3)
-            HStack(spacing: 6) {
-                RoundedRectangle(cornerRadius: 4, style: .continuous).fill(palette.ink).frame(width: 12, height: 12)
-                Text("2 still open").font(Type.labelMedium.weight(.semibold))
-            }
-            .padding(.horizontal, 8).padding(.vertical, 5)
-            .background(palette.background, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(palette.softBorder, lineWidth: 1))
-            .offset(y: -40 * (1 - e)).opacity(e)
-        }
-    }
-}
-
-/// Two phones whose dots appear in step: the same wall on both.
-private struct MiniSync: View {
-    @Environment(\.palette) private var palette
-    var body: some View {
-        TimelineView(.animation) { tl in
-            let t = phase(tl.date, period: 2.4, rest: 0.9)
-            HStack(spacing: 8) {
-                phone(t)
-                Image("Icons/ui-cloud").resizable().frame(width: 26, height: 26).opacity(0.45 + 0.55 * sin(t * .pi))
-                phone(t)
-            }
-        }
-    }
-    private func phone(_ t: Double) -> some View {
-        VStack(spacing: 2) {
-            ForEach(0..<3, id: \.self) { r in
-                HStack(spacing: 2) {
-                    ForEach(0..<3, id: \.self) { c in
-                        let i = r * 3 + c
-                        let on = (i * 7) % 5 != 2 && Double(i) < t * 9
-                        RoundedRectangle(cornerRadius: 1.5).fill(on ? palette.ink : palette.ink.opacity(0.15)).frame(width: 5, height: 5)
-                    }
-                }
-            }
-        }
-        .padding(.horizontal, 5).padding(.vertical, 7)
-        .frame(width: 30, height: 46, alignment: .top)
-        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(palette.ink, lineWidth: 1.5))
-    }
-}
-

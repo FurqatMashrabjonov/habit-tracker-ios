@@ -48,45 +48,19 @@ struct QuickCaptureDemo: View {
         return x * x * (3 - 2 * x)
     }
 
+    /// Drawn at a 380 pt tall reference phone, then scaled, so the lock screen's type scales with it.
+    private let ref = PhoneMockup<EmptyView>.Metrics(380 / 2.1094)
+
     private func phone(_ t: Double) -> some View {
-        let scale = height / 380
-        let w: CGFloat = 186, h: CGFloat = 380
+        let scale = height / ref.height
+        let w = 380 / 2.1094
         let press = p(t, 0.5, 0.65) - p(t, 0.75, 0.9)
-        return ZStack {
-            // Titanium band with its side buttons: Action Button and volume on the left, side button right.
-            RoundedRectangle(cornerRadius: 38, style: .continuous)
-                .fill(LinearGradient(colors: dark ? [Color(hex: 0x5A5A5E), Color(hex: 0x2A2A2C), Color(hex: 0x4A4A4E)]
-                                         : [Color(hex: 0xE4E4E6), Color(hex: 0xB8B8BC), Color(hex: 0xD6D6D9)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                .frame(width: w, height: h)
-            sideButtons(press: press, w: w)
-            RoundedRectangle(cornerRadius: 33, style: .continuous)
-                .fill(Color.black)
-                .frame(width: w - 9, height: h - 9)
-            lockScreen(t, w: w - 17, h: h - 17)
-                .clipShape(RoundedRectangle(cornerRadius: 29, style: .continuous))
+        // The island is the prompt itself here (it grows out of it), so the mockup draws none.
+        return PhoneMockup(width: w, island: false, actionPress: actionButton ? press : nil) {
+            lockScreen(t, w: ref.screenW, h: ref.screenH)
         }
         .scaleEffect(scale)
-        .frame(width: w * scale, height: h * scale)
-    }
-
-    private func sideButtons(press: Double, w: CGFloat) -> some View {
-        ZStack(alignment: .topLeading) {
-            // Action Button: glows and goes in when pressed (only on phones that have one).
-            Capsule().fill(Color(hex: 0x48484C)).frame(width: 4, height: 20)
-                .offset(x: -3 + 2 * press, y: 78)
-                .overlay {
-                    if actionButton {
-                        Circle().stroke(Color.primary.opacity(0.45 * press), lineWidth: 1.5)
-                            .frame(width: 16 + 26 * press, height: 16 + 26 * press)
-                            .offset(x: -3 - 14 * press, y: 78)
-                    }
-                }
-                .opacity(actionButton ? 1 : 0)
-            Capsule().fill(Color(hex: 0x48484C)).frame(width: 4, height: 34).offset(x: -3, y: 112)
-            Capsule().fill(Color(hex: 0x48484C)).frame(width: 4, height: 34).offset(x: -3, y: 154)
-            Capsule().fill(Color(hex: 0x48484C)).frame(width: 4, height: 54).offset(x: w - 1, y: 120)
-        }
-        .frame(width: w, height: 380, alignment: .topLeading)
+        .frame(width: w * scale, height: ref.height * scale)
     }
 
     private func lockScreen(_ t: Double, w: CGFloat, h: CGFloat) -> some View {
@@ -123,18 +97,19 @@ struct QuickCaptureDemo: View {
 
             keyboard(w: w).offset(y: (1 - keys) * 150).frame(maxHeight: .infinity, alignment: .bottom)
 
-            prompt(open: open, typed: typed, sent: sent, w: w).padding(.top, 9)
+            prompt(open: open, typed: typed, sent: sent, w: w).padding(.top, ref.islandTop)
         }
         .frame(width: w, height: h)
     }
 
     /// The Dynamic Island growing into iOS's input prompt (the app, the question, a text field).
     private func prompt(open: Double, typed: Int, sent: Double, w: CGFloat) -> some View {
-        let cardW = 64 + (w - 16 - 64) * open, cardH = 20 + 78 * open
-        return RoundedRectangle(cornerRadius: 10 + 12 * open, style: .continuous)
+        let island = ref.islandSize
+        let cardW = island.width + (w - 16 - island.width) * open, cardH = island.height + (98 - island.height) * open
+        return RoundedRectangle(cornerRadius: island.height / 2 + (22 - island.height / 2) * open, style: .continuous)
             .fill(Color.black)
             .overlay {
-                RoundedRectangle(cornerRadius: 10 + 12 * open, style: .continuous)
+                RoundedRectangle(cornerRadius: island.height / 2 + (22 - island.height / 2) * open, style: .continuous)
                     .fill(card.opacity(0.96 * open))
             }
             .frame(width: cardW, height: cardH)

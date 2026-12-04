@@ -9,6 +9,7 @@ enum ThemeMode: String, CaseIterable { case system, light, dark
 /// Habit cards on the home screen: the full wall (free), the last week, or just name and check (Pro).
 enum CardStyle: String, CaseIterable { case wall, compact, minimal
     var label: String { switch self { case .wall: "Dot wall"; case .compact: "Last 7 days"; case .minimal: "Name only" } }
+    var icon: String { switch self { case .wall: "ui-cards-wall"; case .compact: "ui-squares-four"; case .minimal: "ui-list" } }
     var note: String {
         switch self {
         case .wall: "Four months of history on every card."

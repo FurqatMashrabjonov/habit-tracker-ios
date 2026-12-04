@@ -6,16 +6,21 @@ import HabitDomain
 enum Demo {
     static func seed(_ store: HabitStore, today: Day) async throws {
         guard try await store.trackers(includeArchived: true).isEmpty else { return }
-        let tasks: [(String, Int?, ClockTime?, Repeat?)] = [
-            ("Pay the internet bill", -2, nil, nil), ("Call mom", 0, ClockTime(18, 0), nil),
-            ("Water the plants", 0, nil, .weekly([1, 4])), ("Book a dentist visit", 3, nil, nil), ("Read Atomic Habits notes", nil, nil, nil),
+        // Open tasks, then two done today: enough for a full Inbox in the store screenshots.
+        let tasks: [(String, Int?, ClockTime?, Repeat?, Bool)] = [
+            ("Renew passport", -1, nil, nil, false), ("Call mom", 0, ClockTime(18, 0), nil, false),
+            ("Water the plants", 0, nil, .weekly([1, 4]), false), ("Buy running shoes", 0, nil, nil, false),
+            ("Send the invoice", 1, ClockTime(10, 0), nil, false), ("Book a dentist visit", 3, nil, nil, false),
+            ("Plan the weekend trip", 5, nil, nil, false), ("Read Atomic Habits notes", nil, nil, nil, false),
+            ("Pay the internet bill", 0, nil, nil, true), ("Reply to Sara", 0, nil, nil, true),
         ]
-        for (title, offset, time, rule) in tasks {
+        for (title, offset, time, rule, done) in tasks {
             var t = Task(title: title)
             t.dueDate = offset.map { today + $0 }
             t.dueTime = time
             t.repeat = rule?.encode()
-            try await store.save(t)
+            let saved = try await store.save(t)
+            if done { _ = try await store.complete(saved, today: today) }
         }
         let habits: [(String, String, String?, Int, Double)] = [
             ("Drink water", "drop", "8 glasses through the day", 8, 0.85),
@@ -34,6 +39,9 @@ enum Demo {
             for ago in 1...180 where roll() < rate {
                 try await store.setValue(target, of: t.id!, on: today - ago)
             }
+            // Today half done, so the screenshots show checked boxes and a counted habit in progress.
+            if icon == "book-open" || icon == "flower-lotus" { try await store.setValue(target, of: t.id!, on: today) }
+            if icon == "drop" { try await store.setValue(5, of: t.id!, on: today) }
             if icon == "book-open" {
                 try await store.saveNote(Note(trackerId: t.id!, date: today - 1, text: "Finished the chapter on habit stacking. Reading after tea works."))
                 try await store.saveNote(Note(trackerId: t.id!, date: today - 9, text: "Skipped: long day. Never miss twice."))

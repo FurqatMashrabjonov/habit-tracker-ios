@@ -58,13 +58,12 @@ struct DetailView: View {
     private func content(_ s: DetailState) -> some View {
         let t = s.tracker
         VStack(spacing: 12) {
-            HStack(spacing: 8) {
+            HStack(spacing: 12) {
                 RoundIcon(icon: "ui-arrow-left", label: "Back") { dismiss() }
                 Spacer()
-                // Edit and the menu share one glass capsule, as iOS 26 groups neighbouring bar buttons.
-                HStack(spacing: 0) {
-                    Button { editing = true } label: { BarIcon(icon: "ui-pencil-simple") }.buttonStyle(Bouncy(scale: 0.9)).accessibilityLabel("Edit")
-                    Menu {
+                // Edit and the menu as two full 44 pt circles with room between them, so neither tap lands on the other.
+                RoundIcon(icon: "ui-pencil-simple", label: "Edit") { editing = true }
+                Menu {
                         Button { sharing = true } label: { Label("Share", image: "Icons/ui-share-network") }
                         if t.archived {
                             // Back onto the home screen; past the free limit that's a Pro feature.
@@ -75,11 +74,8 @@ struct DetailView: View {
                             Button { model.setArchived(true); dismiss() } label: { Label("Archive", image: "Icons/ui-archive") }
                         }
                         Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", image: "Icons/ui-trash") }
-                    } label: { BarIcon(icon: "ui-dots-three") }
-                    .accessibilityLabel("Menu")
-                }
-                .padding(.horizontal, 2)
-                .barGroup(palette)
+                } label: { RoundIconLabel(icon: "ui-dots-three", glass: true) }
+                .accessibilityLabel("More")
             }
             HStack(spacing: 14) {
                 HabitIconTile(icon: t.icon, size: 48)
@@ -93,7 +89,8 @@ struct DetailView: View {
             }
             .padding(.top, 4)
             if let cue = t.cue, !cue.isEmpty {
-                Text(cue).font(Type.bodyMedium).foregroundStyle(palette.dim).frame(maxWidth: .infinity, alignment: .leading)
+                Text(Self.linked(cue)).font(Type.bodyMedium).foregroundStyle(palette.dim).tint(palette.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             SectionCard { LabeledHeatmap(data: s.progress, today: s.today) }
                 .accessibilityElement().accessibilityLabel("History").accessibilityValue("\(s.done.count) days done")
@@ -103,12 +100,12 @@ struct DetailView: View {
                 Stat(label: "Total", value: s.done.count)
             }
             .fixedSize(horizontal: false, vertical: true)
+            Notes(s: s, onAdd: { noteDay = s.today }) { d in day = d; noteDay = d }
             SectionCard {
                 MonthCalendar(s: s, selected: $day)
                 Divider().overlay(palette.hairline).padding(.vertical, 12)
                 DayPanel(s: s, day: day, onToggle: { model.toggle(on: day) }, onNote: { noteDay = day }, onRest: { model.toggleRest(on: day) })
             }
-            if !s.notes.isEmpty { Notes(s: s) { d in day = d; noteDay = d } }
         }
     }
 }
@@ -159,24 +156,6 @@ struct RoundIcon: View {
     let action: () -> Void
     var body: some View {
         Button(action: action) { RoundIconLabel(icon: icon, glass: glass) }.buttonStyle(Bouncy(scale: 0.9)).accessibilityLabel(label)
-    }
-}
-
-/// A bar icon without its own circle, for a group of buttons sharing one capsule.
-private struct BarIcon: View {
-    let icon: String
-    @Environment(\.palette) private var palette
-    var body: some View {
-        Image("Icons/\(icon)").resizable().frame(width: 20, height: 20)
-            .foregroundStyle(palette.ink).frame(width: 40, height: 40).contentShape(Rectangle())
-    }
-}
-
-private extension View {
-    /// One glass capsule behind a group of bar buttons; a tile capsule before iOS 26.
-    @ViewBuilder func barGroup(_ palette: Palette) -> some View {
-        if #available(iOS 26.0, *) { glassEffect(.regular.interactive(), in: Capsule()) }
-        else { background(palette.tile, in: Capsule()) }
     }
 }
 
@@ -377,19 +356,42 @@ struct DayPanel: View {
     }
 }
 
-/// Every note, newest first and grouped by month, like a journal; tap one to open its day.
+/// The journal, high on the page: today's note (or a big "Write about today"), then every other
+/// note, newest first and grouped by month; tap one to open its day.
 struct Notes: View {
     let s: DetailState
+    let onAdd: () -> Void
     let onOpen: (Day) -> Void
     @Environment(\.palette) private var palette
 
     var body: some View {
-        let groups = Dictionary(grouping: s.notes) { $0.date.withDay(1) }.sorted { $0.key > $1.key }
+        let today = s.note(on: s.today)
+        let older = s.notes.filter { $0.date != s.today }
+        let groups = Dictionary(grouping: older) { $0.date.withDay(1) }.sorted { $0.key > $1.key }
         SectionCard {
-            Text("Notes · \(s.notes.count)").font(Type.titleSmall)
+            Text(s.notes.isEmpty ? "Notes" : "Notes · \(s.notes.count)").font(Type.titleMedium)
+            // Today first and largest: the place to write, or what was written.
+            Button(action: onAdd) {
+                HStack(alignment: .top, spacing: 12) {
+                    Image("Icons/ui-note-pencil-line").resizable().frame(width: 22, height: 22)
+                        .foregroundStyle(palette.ink)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Today").font(Type.labelMedium).foregroundStyle(palette.dim)
+                        Text(today ?? "How did it go? Write a line.")
+                            .font(Type.bodyLarge).foregroundStyle(today == nil ? palette.dim : palette.ink)
+                            .multilineTextAlignment(.leading)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(14)
+                .background(palette.tile, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(Bouncy(scale: 0.98))
+            .padding(.top, 12)
             ForEach(groups, id: \.key) { month, notes in
                 Text("\(Words.months[month.month - 1]) \(String(month.year))").font(Type.labelMedium).foregroundStyle(palette.dim)
-                    .padding(.top, 14).padding(.bottom, 4)
+                    .padding(.top, 16).padding(.bottom, 4)
                 ForEach(notes, id: \.date) { note in
                     Button { onOpen(note.date) } label: {
                         HStack(alignment: .top, spacing: 8) {
@@ -401,7 +403,7 @@ struct Notes: View {
                                     .frame(width: 6, height: 6).padding(.top, 4)
                             }
                             .frame(width: 44)
-                            Text(note.text).font(Type.bodyMedium).lineLimit(4).multilineTextAlignment(.leading).padding(.top, 2)
+                            Text(note.text).font(Type.bodyLarge).lineLimit(4).multilineTextAlignment(.leading).padding(.top, 2)
                             Spacer(minLength: 0)
                         }
                         .padding(.vertical, 8)
@@ -447,5 +449,21 @@ struct NoteSheet: View {
         .textCap()
         .glassSheet(fallback: palette.surfaceLow) // the note sheet floats as glass at medium height
         .onAppear { text = initial; focused = true }
+    }
+}
+
+extension DetailView {
+    /// The description with its web links tappable (underlined, in ink), found the way Notes finds them.
+    static func linked(_ text: String) -> AttributedString {
+        var out = AttributedString(text)
+        guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return out }
+        for m in detector.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+            guard let url = m.url, let r = Range(m.range, in: text),
+                  let lo = AttributedString.Index(r.lowerBound, within: out),
+                  let hi = AttributedString.Index(r.upperBound, within: out) else { continue }
+            out[lo..<hi].link = url
+            out[lo..<hi].underlineStyle = .single
+        }
+        return out
     }
 }

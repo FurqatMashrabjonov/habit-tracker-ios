@@ -477,6 +477,39 @@ private struct QuickCaptureStep: View {
     }
 }
 
+/// The top of the shared `PhoneMockup` as a home screen: status bar and wallpaper, with `content`
+/// (the widgets) under the Dynamic Island; the rest of the phone fades out. Follows light / dark.
+private struct HomeScreenPhone<Content: View>: View {
+    var width: CGFloat = 330
+    var visible: CGFloat = 0.6
+    @ViewBuilder let content: Content
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let dark = scheme == .dark
+        let m = PhoneMockup<EmptyView>.Metrics(width)
+        PhoneMockup(width: width, visible: visible, actionPress: nil) {
+            ZStack(alignment: .top) {
+                LinearGradient(colors: dark ? [Color(hex: 0x3A3A3E), Color(hex: 0x141416)] : [Color(hex: 0xE9E9E6), Color(hex: 0xC9C9C4)],
+                               startPoint: .top, endPoint: .bottom)
+                VStack(spacing: m.screenW * 0.05) {
+                    HStack {
+                        Text("9:41").font(.system(size: m.screenW * 0.045, weight: .semibold))
+                        Spacer()
+                        Image(systemName: "wifi").font(.system(size: m.screenW * 0.036, weight: .semibold))
+                        Image(systemName: "battery.75percent").font(.system(size: m.screenW * 0.045))
+                    }
+                    .foregroundStyle(dark ? .white : .black)
+                    .padding(.horizontal, m.screenW * 0.08)
+                    .frame(height: m.islandSize.height).padding(.top, m.islandTop)
+                    content.padding(.horizontal, m.screenW * 0.045)
+                        .fixedSize(horizontal: false, vertical: true) // widgets at their own height
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+    }
+}
+
 private struct WidgetsStep: View {
     let picked: [Template]
     @Binding var reminder: ClockTime?
@@ -503,18 +536,20 @@ private struct WidgetsStep: View {
         ScrollView {
             VStack(spacing: 0) {
                 Title(title: "On your home screen", text: "No need to open the app.")
-                VStack(spacing: 12) {
-                    HStack(spacing: 12) {
-                        ForEach(0..<2, id: \.self) { i in
-                            SmallWidgetMock(name: rows[i].0, icon: rows[i].1, seed: UInt64(i + 1), today: today, check: checks[i], p: p) { at in fire(at, i) }
-                                .rising(risen[min(i, 1)])
+                // The widgets on a phone's home screen (the top of it, fading out below), so it reads
+                // as "this is your phone" at a glance, like the quick capture demo.
+                HomeScreenPhone {
+                    VStack(spacing: 12) {
+                        HStack(spacing: 12) {
+                            ForEach(0..<2, id: \.self) { i in
+                                SmallWidgetMock(name: rows[i].0, icon: rows[i].1, seed: UInt64(i + 1), today: today, check: checks[i], p: p) { at in fire(at, i) }
+                                    .rising(risen[min(i, 1)])
+                            }
                         }
+                        ChecklistMock(rows: rows, today: today, checks: checks, water: water, p: p).rising(risen[2])
                     }
-                    ChecklistMock(rows: rows, today: today, checks: checks, water: water, p: p).rising(risen[2])
                 }
-                .padding(14)
-                .background(LinearGradient(colors: [palette.ink.opacity(0.08), palette.ink.opacity(0.26)], startPoint: .top, endPoint: .bottom),
-                            in: RoundedRectangle(cornerRadius: 32, style: .continuous))
+                .padding(.top, 8)
                 Text("Touch and hold your home screen, tap +, and find HabitDots.")
                     .font(Type.bodySmall).foregroundStyle(palette.dim).multilineTextAlignment(.center)
                     .padding(.top, 16)
@@ -667,7 +702,7 @@ private struct Returning: View {
             // the App Store by itself and the habits follow (sync is Pro).
             if sync.available {
                 AppleSignInButton { signIn { try await sync.signInWithApple() } }
-                RowGroup { Row(label: "Sign in with Google", icon: "ui-cloud", chevron: false) { signIn { try await sync.signInWithGoogle() } } }
+                RowGroup { Row(label: "Sign in with Google", icon: "google-g", chevron: false) { signIn { try await sync.signInWithGoogle() } } }
             }
             RowGroup { Row(label: "Restore a backup file", icon: "ui-database", chevron: false, action: onBackup) }
             if busy { ProgressView().frame(maxWidth: .infinity) }
