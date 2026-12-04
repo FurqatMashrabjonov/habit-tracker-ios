@@ -76,11 +76,6 @@ targets:
         UILaunchScreen:
           UIColorName: LaunchBackground
           UIImageName: LaunchIcon
-        # The widget looks' faces (Dot matrix, Receipt); everything else is the system font.
-        UIAppFonts: &fonts
-          - DotGothic16-Regular.ttf
-          - VT323-Regular.ttf
-        NSPhotoLibraryAddUsageDescription: Saves your Year in dots picture to Photos, to set as your lock screen.
         # iPhone only, portrait: without this App Store Connect rejects the upload for missing iPad multitasking orientations.
         UIRequiresFullScreen: true
         UISupportedInterfaceOrientations:
@@ -135,7 +130,6 @@ targets:
         CFBundleDisplayName: HabitDots
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        UIAppFonts: *fonts
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:

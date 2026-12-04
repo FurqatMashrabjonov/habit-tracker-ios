@@ -61,20 +61,25 @@ struct DetailView: View {
             HStack(spacing: 8) {
                 RoundIcon(icon: "ui-arrow-left", label: "Back") { dismiss() }
                 Spacer()
-                RoundIcon(icon: "ui-pencil-simple", label: "Edit") { editing = true }
-                Menu {
-                    Button { sharing = true } label: { Label("Share", image: "Icons/ui-share-network") }
-                    if t.archived {
-                        // Back onto the home screen; past the free limit that's a Pro feature.
-                        Button {
-                            if Store.shared.canAddHabit(activeHabits: app.rows?.count ?? 0) || Store.shared.require() { model.setArchived(false); dismiss() }
-                        } label: { Label("Unarchive", image: "Icons/ui-archive") }
-                    } else {
-                        Button { model.setArchived(true); dismiss() } label: { Label("Archive", image: "Icons/ui-archive") }
-                    }
-                    Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", image: "Icons/ui-trash") }
-                } label: { RoundIconLabel(icon: "ui-dots-three") }
-                .accessibilityLabel("Menu")
+                // Edit and the menu share one glass capsule, as iOS 26 groups neighbouring bar buttons.
+                HStack(spacing: 0) {
+                    Button { editing = true } label: { BarIcon(icon: "ui-pencil-simple") }.buttonStyle(Bouncy(scale: 0.9)).accessibilityLabel("Edit")
+                    Menu {
+                        Button { sharing = true } label: { Label("Share", image: "Icons/ui-share-network") }
+                        if t.archived {
+                            // Back onto the home screen; past the free limit that's a Pro feature.
+                            Button {
+                                if Store.shared.canAddHabit(activeHabits: app.rows?.count ?? 0) || Store.shared.require() { model.setArchived(false); dismiss() }
+                            } label: { Label("Unarchive", image: "Icons/ui-archive") }
+                        } else {
+                            Button { model.setArchived(true); dismiss() } label: { Label("Archive", image: "Icons/ui-archive") }
+                        }
+                        Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", image: "Icons/ui-trash") }
+                    } label: { BarIcon(icon: "ui-dots-three") }
+                    .accessibilityLabel("Menu")
+                }
+                .padding(.horizontal, 2)
+                .barGroup(palette)
             }
             HStack(spacing: 14) {
                 HabitIconTile(icon: t.icon, size: 48)
@@ -149,22 +154,45 @@ struct Stat: View {
 struct RoundIcon: View {
     let icon: String
     let label: String
+    /// Glass only on the bar over the page; inside a card (the calendar) it stays a flat tile.
+    var glass = true
     let action: () -> Void
     var body: some View {
-        Button(action: action) { RoundIconLabel(icon: icon) }.buttonStyle(Bouncy(scale: 0.9)).accessibilityLabel(label)
+        Button(action: action) { RoundIconLabel(icon: icon, glass: glass) }.buttonStyle(Bouncy(scale: 0.9)).accessibilityLabel(label)
+    }
+}
+
+/// A bar icon without its own circle, for a group of buttons sharing one capsule.
+private struct BarIcon: View {
+    let icon: String
+    @Environment(\.palette) private var palette
+    var body: some View {
+        Image("Icons/\(icon)").resizable().frame(width: 20, height: 20)
+            .foregroundStyle(palette.ink).frame(width: 40, height: 40).contentShape(Rectangle())
+    }
+}
+
+private extension View {
+    /// One glass capsule behind a group of bar buttons; a tile capsule before iOS 26.
+    @ViewBuilder func barGroup(_ palette: Palette) -> some View {
+        if #available(iOS 26.0, *) { glassEffect(.regular.interactive(), in: Capsule()) }
+        else { background(palette.tile, in: Capsule()) }
     }
 }
 
 struct RoundIconLabel: View {
     let icon: String
     var enabled = true
+    var glass = true
     @Environment(\.palette) private var palette
     var body: some View {
-        Image("Icons/\(icon)").resizable().frame(width: 20, height: 20)
+        let image = Image("Icons/\(icon)").resizable().frame(width: 20, height: 20)
             .foregroundStyle(palette.ink)
             .frame(width: 40, height: 40)
-            .glassCircle(fallback: palette.tile)
-            .opacity(enabled ? 1 : 0.35)
+        Group {
+            if glass { image.glassCircle(fallback: palette.tile) } else { image.background(palette.tile, in: Circle()) }
+        }
+        .opacity(enabled ? 1 : 0.35)
     }
 }
 
@@ -274,9 +302,9 @@ struct CalendarHeader: View {
             }
             .buttonStyle(Bouncy(scale: 0.92))
             .padding(.trailing, 2)
-            RoundIcon(icon: "ui-caret-left", label: "Previous month") { withAnimation { month = month.withDay(1).addingMonths(-1) } }
+            RoundIcon(icon: "ui-caret-left", label: "Previous month", glass: false) { withAnimation { month = month.withDay(1).addingMonths(-1) } }
             Button { if canNext { withAnimation { month = month.withDay(1).addingMonths(1) } } } label: {
-                RoundIconLabel(icon: "ui-caret-right", enabled: canNext)
+                RoundIconLabel(icon: "ui-caret-right", enabled: canNext, glass: false)
             }
             .buttonStyle(Bouncy(scale: 0.9))
             .accessibilityLabel("Next month")
@@ -412,7 +440,7 @@ struct NoteSheet: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                    ToolbarItem(placement: .confirmationAction) { Button("Save") { onSave(text); dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) { ConfirmButton("Save") { onSave(text); dismiss() } }
                 }
         }
         .presentationDetents([.medium, .large])

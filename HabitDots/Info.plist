@@ -45,13 +45,6 @@
 	<false/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
-	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Saves your Year in dots picture to Photos, to set as your lock screen.</string>
-	<key>UIAppFonts</key>
-	<array>
-		<string>DotGothic16-Regular.ttf</string>
-		<string>VT323-Regular.ttf</string>
-	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>

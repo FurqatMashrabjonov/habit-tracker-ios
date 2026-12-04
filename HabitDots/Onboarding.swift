@@ -19,7 +19,7 @@ struct OnboardingView: View {
     @State private var firstDone = false
     /// The reminder picked on step 4, if any; applied to every habit.
     @State private var reminder: ClockTime? = nil
-    private let steps = 4
+    private let steps = 5
 
     var body: some View {
         VStack(spacing: 0) {
@@ -38,7 +38,8 @@ struct OnboardingView: View {
                 case 0: Hero().transition(slide)
                 case 1: PickHabits(picks: $picks).transition(slide)
                 case 2: FirstDot(template: picks.first ?? Template.all[0], done: $firstDone).transition(slide)
-                default: WidgetsStep(picked: picks, reminder: $reminder).transition(slide)
+                case 3: WidgetsStep(picked: picks, reminder: $reminder).transition(slide)
+                default: QuickCaptureStep().transition(slide)
                 }
             }
             .frame(maxHeight: .infinity)
@@ -116,6 +117,7 @@ struct OnboardingView: View {
         case 0: "Get started"
         case 1: picks.isEmpty ? "Pick at least one" : "Continue"
         case 2: firstDone ? "Next" : "Done it today"
+        case 3: "Continue"
         default: "Start"
         }
     }
@@ -465,6 +467,22 @@ private struct FirstDot: View {
 }
 
 // ---- Step 4: the widgets, on a home screen, with your habits in them; then a reminder. ----
+
+/// iOS only: quick capture, shown the way this iPhone has it (Action Button, else Back Tap).
+private struct QuickCaptureStep: View {
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                Title(title: "Add a task in a second",
+                      text: QuickCapture.hasActionButton ? "Press the Action Button, type, done. Even from the lock screen."
+                                                         : "Double-tap the back of your iPhone, type, done. Even from the lock screen.")
+                QuickCaptureDemo(height: 330).padding(.vertical, 16)
+                QuickCaptureSteps()
+            }
+        }
+        .scrollIndicators(.hidden)
+    }
+}
 
 private struct WidgetsStep: View {
     let picked: [Template]

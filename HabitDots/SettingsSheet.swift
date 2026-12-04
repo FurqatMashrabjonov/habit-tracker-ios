@@ -47,7 +47,6 @@ struct SettingsSheet: View {
                 GroupTitle("App")
                 RowGroup {
                     NavRow(label: "Appearance", icon: "ui-palette-line", value: theme.label) { AppearancePage() }
-                    NavRow(label: "Lock screen", icon: "ui-calendar-blank", value: "Year in dots") { LockScreenPage() }
                     NavRow(label: "Archive", icon: "ui-archive", value: "\(archived.count)") {
                         ArchivedPage(archived: archived, onUnarchive: unarchive)
                     }
@@ -125,6 +124,7 @@ struct SettingsSheet: View {
 
 // --- Pages ---------------------------------------------------------------------------------------
 
+
 private struct LicensesPage: View {
     var body: some View {
         Page {
@@ -139,9 +139,7 @@ private struct LicensesPage: View {
 
             Phosphor Icons: MIT License.
 
-            VT323 and DotGothic16 fonts: SIL Open Font License 1.1.
-
-            Full license texts: apache.org/licenses/LICENSE-2.0, opensource.org/license/mit and openfontlicense.org.
+            Full license texts: apache.org/licenses/LICENSE-2.0 and opensource.org/license/mit.
             """)
             .font(Type.bodyMedium)
             .frame(maxWidth: .infinity, alignment: .leading)

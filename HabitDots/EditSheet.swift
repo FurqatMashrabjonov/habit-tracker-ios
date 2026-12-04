@@ -368,7 +368,7 @@ struct TimeSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Set") { onPick(time); dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { ConfirmButton("Set") { onPick(time); dismiss() } }
             }
         }
         .presentationDetents([.height(320)])
@@ -397,7 +397,7 @@ struct WeekdaysSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Set") { onPick(days); dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { ConfirmButton("Set") { onPick(days); dismiss() } }
             }
         }
         .presentationDetents([.height(160)])

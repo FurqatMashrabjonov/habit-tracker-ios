@@ -69,3 +69,20 @@ func glassInk(_ palette: Palette) -> Color {
     if #available(iOS 26.0, *) { return palette.ink }
     return palette.onInk
 }
+
+/// A sheet's confirm button: on iOS 26 a check in the toolbar's prominent glass, tinted ink so it
+/// stays black and white (the system tint would be blue); a word before it.
+struct ConfirmButton: View {
+    let title: String
+    let action: () -> Void
+    init(_ title: String, action: @escaping () -> Void) { self.title = title; self.action = action }
+    @Environment(\.palette) private var palette
+    var body: some View {
+        if #available(iOS 26.0, *) {
+            Button(action: action) { Image("Icons/ui-check").resizable().frame(width: 18, height: 18) }
+                .tint(palette.ink).accessibilityLabel(title)
+        } else {
+            Button(title, action: action)
+        }
+    }
+}
