@@ -28,13 +28,16 @@ HABITS
 
 WIDGETS
 • Habit, checklist and inbox widgets for the Home Screen
-• Check a habit right from the widget, without opening the app
+• Check a habit or a task right from the widget, without opening the app
+• Plain inbox: your open tasks in large type, right on the wallpaper
+• Default, Paper and E-ink looks, all free
 • Year in dots on the Lock Screen
 
 INBOX
 • Small tasks next to your habits: today, upcoming, overdue
 • Due dates, reminders, and repeats (daily, workdays, picked days, monthly)
 • Choose whether today or overdue comes first
+• Quick capture: add a task from the Action Button, Control Center, Siri or Spotlight, even on the Lock Screen
 
 REMINDERS
 • One reminder per habit at the time you pick, skipped on days it's done or off
@@ -48,7 +51,6 @@ YOUR DATA STAYS YOURS
 HABITDOTS PRO
 • Unlimited habits (free covers 4)
 • Sync between iPhone and Android with Apple or Google sign-in
-• Home Screen widget looks
 • Evening check-in: one quiet nudge when today is still open
 Pro is a yearly subscription with a free trial, or a one-time lifetime purchase. The subscription renews automatically unless cancelled at least 24 hours before the end of the period; manage it in Settings › Apple Account › Subscriptions.
 
@@ -77,10 +79,20 @@ Nothing is collected unless the user signs in for sync (Pro). Then:
 No analytics, no advertising. Crash reports only (Crashlytics), no identifiers tied to the user. Purchases go through Apple and aren't collected by the app. Tasks (Inbox) never leave the phone.
 
 ## Review notes
-- Sync needs Pro. In the review build use the sandbox: buy "Yearly" (free trial) on the paywall, then Settings › Sync › Sign in with Google.
+- Sync needs Pro. In the review build use the sandbox: buy "Yearly" (free trial) on the paywall, then Settings › Sync › Sign in with Apple (or Google).
+- Quick capture: Control Center › add control › HabitDots "Add to Inbox", or the Shortcuts app / Action Button. It asks for one line and saves it to the Inbox without opening the app.
+- Widget looks are free; Pro is unlimited habits (free covers 4), the evening check-in and sync.
 - Account deletion: Settings › Sync › Delete account (confirms the Google account once more).
 - No login is needed to use the app otherwise.
 
 ## Screenshots
-`screenshots-6.9/` holds 1320×2868 captures (iPhone 6.9"), in this order: home, habit page, inbox,
-statistics, widgets, onboarding, dark mode. App Store Connect scales them down for smaller iPhones.
+Upload `shots/out2/01–06.png` (1320×2868, iPhone 6.9"), in this order:
+1. Every day is a dot. (Today)
+2. Check it off from your Home Screen. (widgets)
+3. Your tasks, in plain words. (Plain inbox widget)
+4. Every habit, its whole story. (habit page)
+5. Habits and tasks, one app. (Inbox)
+6. Easy on the eyes, day and night. (dark mode)
+
+Rebuild with `python3 shots/compose2.py` (needs `bezel/`, Apple Design Resources, gitignored, iOS only).
+App Store Connect scales them down for smaller iPhones. `screenshots-6.9/` is the old raw set.

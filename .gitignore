@@ -10,3 +10,6 @@ Packages/**/Package.resolved
 GoogleService-Info.plist
 .DS_Store
 build/
+
+# Apple Design Resources bezels: licensed, never redistribute (and the DMG is 250 MB)
+AppStore/bezel/

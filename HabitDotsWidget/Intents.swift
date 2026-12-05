@@ -203,7 +203,7 @@ struct ChecklistConfig: WidgetConfigurationIntent {
     @Parameter(title: "Dots", default: .auto) var dots: DotsOption
     // Only "Name and last 7 days" rows draw dots, so only they offer the shape.
     static var parameterSummary: some ParameterSummary {
-        When(\.$rows, .equalTo, .dots) {
+        When(\ChecklistConfig.$rows, .equalTo, .dots) {
             Summary { \.$rows; \.$look; \.$dots }
         } otherwise: {
             Summary { \.$rows; \.$look }
