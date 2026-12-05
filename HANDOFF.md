@@ -1,6 +1,28 @@
-# HabitDots handoff — updated 2026-12-04
+# HabitDots handoff — updated 2026-12-05
 
 Where both apps stand, what was decided, and what comes next. Same file in both repos.
+
+## Read first: state on 2026-12-05 — iOS 1.0 SUBMITTED FOR REVIEW
+
+**iOS 1.0 (build 4) + `pro_yearly` + subscription group "HabitDots Pro" + `pro_lifetime` were submitted for App Review on 2026-12-05 ~13:00 (Tashkent).** Status: Waiting for Review (up to ~48 h, email when done). Release type is **manual**: after approval nothing goes live until the user presses "Release This Version" in App Store Connect.
+
+### Done 2026-12-05
+- **Screenshots** (`AppStore/shots/compose2.py`, `raw2/`, `out2/01–06.png`): real simulator captures (iPhone 17 Pro Max sim F181C5EF, `-demo`), home screens with large icons (no widget names), grey-white Color wallpaper #E6E7E7, no other apps, framed in Apple's iPhone 17 Pro Max bezel (Silver). Headlines: Every day is a dot / Check it off from your Home Screen / Your tasks, in plain words / Every habit, its whole story / Habits and tasks, one app / Easy on the eyes, day and night. The bezel (`AppStore/bezel/`, Apple Design Resources) is gitignored: iOS mock-ups only, never Android/Play, never redistribute.
+- App Store Connect only has the 6.3" slot, so `out2-6.3/` (1206×2622, sips resize) is what's uploaded; Apple scales to other iPhones.
+- **listing.md + App Store Connect**: description (widget looks free, Plain inbox, quick capture; Pro = unlimited habits, sync, evening check-in), review notes (sandbox Yearly → Sign in with Apple; quick capture; account deletion), review contact (Furkatbek Mashrabjonov, +998 99 484 35 07, hello@habitdots.app) — the notes and contact were empty before.
+- **Pricing**: app Free ($0). **Availability**: 174 regions, China mainland excluded (ICP / security assessment). **Regulated medical device**: declared No (App Compliance).
+- `pro_lifetime` had no localization: added "HabitDots Pro Lifetime" / "Unlimited habits, sync and check-in. Pay once."
+- **Builds**: this Mac's Xcode now has the Apple ID (team 2M589S86TD, cert "Apple Development: Furkatbek Mashrabjonov"); `build/release/ExportOptions.plist` (app-store-connect, upload, teamID 2M589S86TD). Build 3 uploaded, then **build 4 = iPhone only**: XcodeGen defaulted the targets to `TARGETED_DEVICE_FAMILY 1,2` (the project-level "1" was overridden), so App Store Connect asked for 13" iPad screenshots; `project.yml` now sets `"1"` on the app and widget targets. Build 4 is attached to 1.0.
+- `Intents.swift`: `When(\ChecklistConfig.$rows, ...)` (newer Xcode couldn't infer the key path root).
+- TestFlight: the user tested a purchase on the iPhone after signing out of sync (the Google account carries the real Play lifetime purchase through RevenueCat, so signed in it's already Pro). TestFlight purchases are sandbox: no money moves.
+- Upload warnings to remember: Xcode 27 / iOS 27 SDK required from April 2027; Firebase binary frameworks (Firestore, grpc, absl, openssl_grpc) upload without dSYMs (only affects symbolication of crashes inside them).
+
+### Next
+1. Wait for App Review. If rejected: read the reason in App Store Connect › App Review, fix, bump build, re-submit.
+2. When approved: the user presses **Release This Version** (manual release).
+3. DSA (EU trader) still open: Apple Developer Support case **103031180931**; EU storefronts need it.
+4. China mainland: excluded on purpose (Security Assessment + AIGC declarations would be needed).
+5. Unfinished from the stash `stash@{0}`: Linkify's bare-domain fallback (`habitdots.app/water` without https isn't tappable; upstream `DetailView.linked()` uses NSDataDetector only). Port it, then drop the stash with the user's OK.
 
 ## Read first: state on 2026-12-04 (evening)
 
@@ -107,7 +129,7 @@ Where both apps stand, what was decided, and what comes next. Same file in both 
 | | Android | iOS |
 |---|---|---|
 | Repo | `github.com/FurqatMashrabjonov/habit-tracker` | `github.com/FurqatMashrabjonov/habit-tracker-ios` |
-| Local path | `~/apps/habit/habit` | `~/apps/habit/habit-tracker-ios` |
+| Local path | `~/apps/habit-tracker` (this Mac) | `~/apps/habit-tracker-ios` (this Mac) |
 | Stack | Kotlin, Compose, Room v8 | SwiftUI, GRDB (same schema), XcodeGen (`project.yml`) |
 | Build | `./gradlew :app:installDebug` | `xcodegen generate` then `xcodebuild -project HabitDots.xcodeproj -scheme HabitDots -destination 'platform=iOS Simulator,name=iPhone 17 Pro' build` |
 | Tests | `./gradlew :app:testDebugUnitTest` | `cd Packages/HabitKit && swift test` |

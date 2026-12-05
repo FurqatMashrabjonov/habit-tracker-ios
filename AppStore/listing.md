@@ -82,7 +82,7 @@ No analytics, no advertising. Crash reports only (Crashlytics), no identifiers t
 - Sync needs Pro. In the review build use the sandbox: buy "Yearly" (free trial) on the paywall, then Settings › Sync › Sign in with Apple (or Google).
 - Quick capture: Control Center › add control › HabitDots "Add to Inbox", or the Shortcuts app / Action Button. It asks for one line and saves it to the Inbox without opening the app.
 - Widget looks are free; Pro is unlimited habits (free covers 4), the evening check-in and sync.
-- Account deletion: Settings › Sync › Delete account (confirms the Google account once more).
+- Account deletion: Settings › Sync › Delete account (asks to confirm the sign-in once more).
 - No login is needed to use the app otherwise.
 
 ## Screenshots
