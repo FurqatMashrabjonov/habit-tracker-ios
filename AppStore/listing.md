@@ -14,6 +14,25 @@ A black and white habit tracker. Check off a habit, watch the wall of dots fill 
 ## Keywords [100]
 habit,tracker,streak,routine,goals,daily,minimal,widget,heatmap,checklist,todo,reminder,dumbphone
 
+## ASO update for the next version (1.0.1) — 2026-12-06
+1.0 went to review with the fields above; the keyword field only changes with a new version. Source: habit-tracker/reports/HabitDots ASO strategiyasi.md.
+| Field | Text | Size |
+|---|---|---|
+| Name (unchanged) | HabitDots: Habit Tracker | 24/30 |
+| Subtitle | Minimal Widget, Streaks & Grid | 30/30 |
+| Subtitle, alternative | Daily Routine Widget & Streaks | 30/30 |
+| Keywords (en-US) | routine,daily,goal,checklist,todo,reminder,planner,heatmap,calendar,dot,lockscreen,monochrome,chain | 99/100 bytes |
+| Promotional text (not indexed, can change any time) | Check off habits right from your Home Screen. A calm black-and-white habit tracker: one tap, one dot, your whole year in view. | 126/170 |
+
+Why: "habit" and "tracker" are already in the name, so the old keyword field wasted ~14 bytes; the subtitle carried no keywords. "widget", "streaks", "grid" in the subtitle combine with the name into "habit tracker widget", "habit widget", "streak tracker", "habit grid". "No ads, no account needed" dropped to match Play.
+
+Extra locales (each adds its own name/subtitle/keywords; native check before submitting):
+- en-GB (the only indexed language in the Uzbekistan storefront and many small ones): same name and subtitle; keywords `streak,routine,checklist,todo,planner,goal,daily,reminder,minimalist,heatmap,calendar,counter,dot` (97 bytes)
+- ru (indexed in the US and Russia): name `HabitDots: трекер привычек`; keywords `привычки,виджет,цели,рутина,чеклист,дела,календарь` (94 bytes)
+- es-MX (US + Latin America): name `HabitDots: Hábitos diarios`; keywords `habitos,rutina,metas,racha,lista,tareas,recordatorio,calendario,diario,control,seguimiento` (90 bytes)
+
+New Year In-App Event (Jan 1–31, promote from Dec 18): name `New Year Habit Reset` (20/30); short `One habit, one dot a day, all January.` (38/50); long `Start the year with one habit. Tap a dot each day and watch January fill in, right from your Home Screen widget.` (112/120).
+
 ## Description [4000]
 Every day is a dot. Check off a habit and its dot fills in. Over weeks the dots become a wall, and the wall shows you what you actually did.
 
