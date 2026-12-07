@@ -1,8 +1,34 @@
-# HabitDots handoff — updated 2026-12-05
+# HabitDots handoff — updated 2026-12-07
 
 Where both apps stand, what was decided, and what comes next. Same file in both repos.
 
-## Read first: state on 2026-12-05 — iOS 1.0 SUBMITTED FOR REVIEW
+## Read first: state on 2026-12-07 (marketing day, no app code changed)
+
+**iOS 1.0 is still "Waiting for Review"** (checked in App Store Connect on 12-07: submitted Dec 5 22:46 after the 2.1 reply, all 4 items waiting, no new message). Release type is manual: after approval the user presses Release. The launch plan agreed today is below.
+
+### Important for working from another Mac
+- **`~/apps/habit/social/` is NOT a git repo** and lives only on the office Mac: all carousel scripts, desk specs, renders, `TODO.md`, the Blender scenes. The rendered TikTok carousels are also on R2 (`https://pub-7ff1bc42e57c4e6395feafbf09ee6447.r2.dev/carousel/desk-dayNN/01.jpg … 06.jpg`, 4:5, 2160×2700).
+- **Postiz runs in Docker on the office Mac.** The daily Telegram sends (19:00 Tashkent) only go out while that Mac is on and online. If it's off, posts fail (state ERROR) and must be re-sent.
+- Arcads MCP is authorised on the office Mac's Claude Code (plugin "Arcads AI"); on another Mac run `/plugin`, install Arcads AI, then authorise.
+
+### Done 2026-12-07
+- **Threads stats** (Insights, 30 days to Dec 6): 10.3K views (+181%), 7.2K viewers, 99.9% non-followers, +7 followers, only 2 Play-link clicks from the profile. Best: "finally, someone paid for my app 🥹 … $30" 1.1K views/33 likes/19 replies; "6 widgets" carousel 703; real home-screen photo + "what about yours?" 603; "5 apps that got me through my studies" 348. Weak: "Day N/365" posts and most "5 apps" lists. Viewers: India 17%, US 8%, Indonesia, Malaysia, Philippines; 25–34; best time Tue–Thu 17:00–20:00 Tashkent. Lesson: personal milestone text posts and real photos win; carousels into the Android community drive installs.
+- **Threads posts:** the Dec 2 "6 widgets" carousel re-posted with #BuildInPublic (lands in the "Build in Public" topic, same as other indie devs); Dec 4 lock-screen carousel re-sent after an ERROR. Queued Threads text posts deleted: **the user writes Threads text posts by hand; Postiz only sends carousels.**
+- **TikTok app-list carousels (new):** style chosen after several rounds: cover = warm night desk photo (`~/apps/habit/back.png`, kept out of git) with an Inter Tight title and the 5 app icons in a glass bar; app slides = blurred photo, glass name pill (roomy padding), three screenshots fanned like cards, glass caption in lowercase casual tone. **4:5 only**: a 9:16 version broke on TikTok (search bar, "1/6" counter, buttons and dots covered the text). Code: `social/render_desk.py` (renderer), `social/make_desk.py` (turns the 30 Threads lists `posts/dayNN.json` into `desk/dayNN.json`; day03 has hand-written captions), `social/desk_variants.py` (style samples). HabitDots slides use the clean iPhone captures in `AppStore/shots/raw2/`.
+- **Postiz → Telegram "HabitDots poster":** the 30 carousels go out daily at 14:00 UTC (19:00 Tashkent), Dec 7 – Jan 5, each with a ready TikTok caption. **The user posts them to TikTok by hand.** Day 3 (study) was also sent immediately and posted to TikTok as the first test.
+- **AI UGC test (Arcads):** actor Cassidy (student look) + the user's screen recording composited with ffmpeg (`compose.sh` in the scratchpad, not kept). Verdict: looked obviously AI (stiff gestures, flat TTS voice); 800 of the 1000 trial credits gone for one 13 s clip. Ideas noted: Seedance/OmniHuman + better voice, or open models (Chatterbox TTS + InfiniteTalk / Wan 2.2 S2V on RunPod/fal.ai, ~$0.25–1 per clip). Copying other people's videos with face swap was declined; copy formats/hooks only.
+- **Research write-ups** (in chat): TikTok posting frequency (Buffer: per-post views barely change from 1/day to 3/day, total reach scales with volume; plan 1 carousel/day, add a second format later); Spark Ads explained; competitor eusebiu.ba (Loggd, GitHub-style life tracker: real iPhone photos, short personal posts, TikTok took off when he posted in his own language); the iGaming organic-growth Notion course (a UGC agency lead magnet; useful bits: measure real users not views, clipping networks paid per qualified view).
+- **Widget research artifact:** https://claude.ai/artifact/5qG7tRhSnJw9hFd9ss3nxG ("Widget tadqiqoti", private to the user). 4 research agents: 19 apps, 18 Dribbble/Behance concepts, 15 data-viz/physical inspirations, user opinions, 12 widget concepts. Top ideas: (1) check-off from the dot wall widget, never regress it; (2) multi-habit heatmap widget with a check per row; (3) instant widget refresh; (4) done vs not done by shape (solid dot vs hollow ring) for Tinted/Clear; (5) pinned dates + "days left" on Year in dots; (6) dot-matrix digits; (7) one accent dot for today; (8) month recap widget/share card; (9) rest/skip day; (10) hide habit names. Closest competitor: "Dots: Habit Tracker Widget" (same slogan idea, but colourful). The 365-dot year niche is crowded since early 2026.
+- **`social/TODO.md`:** Blender widget videos. No more phone-on-white: a desk scene in Blender (same mood as back.png) with the phone showing real widgets, dolly into the screen, widgets lifting out as glass cards; compare against a real iPhone-on-desk video.
+
+### Next
+1. App Review result → Release; launch plan: Featuring nomination (ASC → Featuring → Nominations), New Year In-App Event (submit by Dec 18), 1.0.1 ASO metadata, App Store badge on habitdots.app, bios with both stores, a personal "iOS approved" Threads post, Action Button video, Product Hunt launch in 1–2 weeks, optional Apple Search Ads test ($3–5/day).
+2. Pick widget ideas from the research artifact and prototype them (start with check-off on the dot wall and the multi-habit heatmap).
+3. Check Play Console day-3 retention (a commenter asked; good build-in-public post).
+4. TikTok: track the first carousels (views, saves, comments) after 24 h; consider one video in Uzbek/Russian (eusebiu.ba's lesson).
+5. Blender/real desk video test (`social/TODO.md`).
+
+## Earlier: state on 2026-12-05 — iOS 1.0 SUBMITTED FOR REVIEW
 
 **iOS 1.0 (build 4) + `pro_yearly` + subscription group "HabitDots Pro" + `pro_lifetime` were submitted for App Review on 2026-12-05 ~13:00 (Tashkent).** Status: Waiting for Review (up to ~48 h, email when done). Release type is **manual**: after approval nothing goes live until the user presses "Release This Version" in App Store Connect.
 
