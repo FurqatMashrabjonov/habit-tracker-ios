@@ -24,6 +24,7 @@ struct InboxView: View {
         ] + Self.upcoming(tasks, today: today) + [
             ("No date", tasks.filter { $0.dueDate == nil }),
         ]).filter { !$0.1.isEmpty }
+        ScrollViewReader { list in
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
                 if tasks.isEmpty {
@@ -36,6 +37,8 @@ struct InboxView: View {
                             ForEach(Array(items.enumerated()), id: \.element.id) { i, task in
                                 if i > 0 { Divider().overlay(palette.hairline).padding(.leading, 52) }
                                 TaskRow(task: task, today: today, hideDate: title.contains(" · "), onComplete: { model.complete(task) }, onOpen: { onOpen(task) })
+                                    .lands(task)
+                                    .id("task \(task.id ?? 0)")
                                     .transition(.opacity.combined(with: .move(edge: .top)))
                             }
                         }
@@ -56,6 +59,23 @@ struct InboxView: View {
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 12 } action: { _, now in scrolled.wrappedValue = now }
         .minimizesPill(pillMini)
         .pullToSync()
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { Flight.shared.listTop = $0 }
+        // A task on its way here: bring its row into sight to land on.
+        .onChange(of: tasks.map(\.id)) {
+            guard let task = tasks.first(where: { $0.createdAt == Flight.shared.flying }),
+                  let group = groups.first(where: { $0.1.contains(task) })?.0 else { return }
+            _Concurrency.Task {
+                try? await _Concurrency.Task.sleep(for: .milliseconds(50)) // the list lays the row out, if it's near
+                if Flight.shared.rowInSight { return }
+                // Far down, the row doesn't exist until its group is on screen.
+                if Flight.shared.row == nil {
+                    withAnimation(.snappy(duration: 0.3)) { list.scrollTo(group, anchor: .center) }
+                    for _ in 0..<20 where Flight.shared.row == nil { try? await _Concurrency.Task.sleep(for: .milliseconds(20)) }
+                }
+                withAnimation(.snappy(duration: 0.35)) { list.scrollTo("task \(task.id ?? 0)", anchor: UnitPoint(x: 0.5, y: 0.45)) }
+            }
+        }
+        }
     }
 }
 
@@ -216,7 +236,7 @@ struct TaskRow: View {
 }
 
 /// Todoist-style quick add / edit: a small card above the keyboard with the title and chips for
-/// date, time and repeat, and send at the end.
+/// date, time and repeat, and send at the end. "Call mom tomorrow 14:43" fills the chips as it's typed.
 struct TaskSheet: View {
     let initial: Task
     let today: Day
@@ -226,6 +246,11 @@ struct TaskSheet: View {
     @State private var date: Day?
     @State private var time: ClockTime?
     @State private var rule: Repeat?
+    /// The day was picked from the menu (or is the saved task's), so a typed time alone doesn't move it.
+    @State private var datePicked = false
+    /// Phrases the user took back: they stay in the title.
+    @State private var kept: Set<String> = []
+    @State private var field = CGRect.zero
     @State private var pickingDate = false
     @State private var pickingTime = false
     @State private var pickingDays = false
@@ -235,11 +260,26 @@ struct TaskSheet: View {
 
     private var canSave: Bool { !title.trimmingCharacters(in: .whitespaces).isEmpty }
 
+    private var typed: QuickAdd {
+        let now = Calendar.current.dateComponents([.hour, .minute], from: Date())
+        return QuickAdd(title, today: today, now: ClockTime(now.hour ?? 0, now.minute ?? 0), ignoring: kept)
+    }
+
+    /// What the chips show and save writes: typed words win over the pickers.
+    private func due(_ q: QuickAdd) -> Day? { q.dateImplied && datePicked ? date ?? q.date : q.date ?? date }
+
+    private func keep(_ phrase: String) {
+        Haptics.tick()
+        kept.insert(phrase)
+    }
+
     var body: some View {
+        let typed = typed, due = due(typed)
         VStack(alignment: .leading, spacing: 10) {
-            TextField("e.g. Pick up the book", text: $title)
+            TextField("e.g. Call mom tomorrow 14:30", text: $title)
                 .font(Type.titleMedium)
                 .focused($focused)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { field = $0 }
                 .submitLabel(.done)
                 .onSubmit(save)
                 .onChange(of: title) { _, v in if v.count > textMax { title = String(v.prefix(textMax)) } }
@@ -252,15 +292,25 @@ struct TaskSheet: View {
                 }
                 ScrollView(.horizontal) {
                     HStack(spacing: 8) {
-                        Menu {
-                            Button("Today") { date = today }
-                            Button("Tomorrow") { date = today + 1 }
-                            Button("Pick a date…") { pickingDate = true }
-                            Button("No date") { date = nil }
-                        } label: { Chip(label: date.map { Words.due($0, today: today) } ?? "Date", icon: "ui-calendar-blank", active: date != nil) }
-                        Button { pickingTime = true } label: { Chip(label: time?.description ?? "Reminder", icon: "ui-bell", active: time != nil) }
-                        Menu {
-                            let anchor = date ?? today
+                        if let phrase = typed.datePhrase, let due {
+                            TypedChip(label: Words.due(due, today: today), phrase: phrase) { keep(phrase) }
+                        } else {
+                            Menu {
+                                Button("Today") { date = today; datePicked = true }
+                                Button("Tomorrow") { date = today + 1; datePicked = true }
+                                Button("Pick a date…") { pickingDate = true }
+                                Button("No date") { date = nil; datePicked = false }
+                            } label: { Chip(label: due.map { Words.due($0, today: today) } ?? "Date", icon: "ui-calendar-blank", active: due != nil) }
+                        }
+                        if let phrase = typed.timePhrase, let time = typed.time {
+                            TypedChip(label: time.description, phrase: phrase) { keep(phrase) }
+                        } else {
+                            Button { pickingTime = true } label: { Chip(label: time?.description ?? "Reminder", icon: "ui-bell", active: time != nil) }
+                        }
+                        if let phrase = typed.rulePhrase, let rule = typed.rule {
+                            TypedChip(label: Words.repeat(rule), phrase: phrase) { keep(phrase) }
+                        } else { Menu {
+                            let anchor = due ?? today
                             Button("Doesn't repeat") { rule = nil }
                             ForEach([Repeat.daily, .weekly(Repeat.workdays), .weekly([anchor.weekday]), .monthly(anchor.day)], id: \.self) { r in
                                 Button(Words.repeat(r)) { rule = r }
@@ -269,8 +319,9 @@ struct TaskSheet: View {
                             Menu("Every N days…") {
                                 ForEach(2...14, id: \.self) { n in Button("Every \(n) days") { rule = .everyDays(n) } }
                             }
-                        } label: { Chip(label: rule.map { Words.repeat($0) } ?? "Repeat", icon: "ui-arrows-clockwise", active: rule != nil) }
+                        } label: { Chip(label: rule.map { Words.repeat($0) } ?? "Repeat", icon: "ui-arrows-clockwise", active: rule != nil) } }
                     }
+                    .animation(.snappy(duration: 0.25), value: typed)
                     .padding(.trailing, 24) // room for the fade, so the last chip can scroll fully into view
                 }
                 .scrollIndicators(.hidden)
@@ -293,10 +344,16 @@ struct TaskSheet: View {
         .glassSheet(fallback: palette.surfaceLow)
         .onAppear {
             title = initial.title; date = initial.dueDate; time = initial.dueTime; rule = Repeat.decode(initial.repeat)
+            if initial.id != nil {
+                datePicked = date != nil
+                // A saved title is as the user wants it: only words added now are read.
+                let q = self.typed
+                kept = Set([q.datePhrase, q.timePhrase, q.rulePhrase].compactMap { $0 })
+            }
             focused = true
         }
         .sheet(isPresented: $pickingDate) {
-            DateSheet(day: date ?? today, from: today) { date = $0 }
+            DateSheet(day: date ?? today, from: today) { date = $0; datePicked = true }
         }
         .sheet(isPresented: $pickingDays) {
             let current: Set<Int> = if case .weekly(let d) = rule { d } else { [(date ?? today).weekday] }
@@ -310,11 +367,17 @@ struct TaskSheet: View {
     private func save() {
         guard canSave else { return }
         var t = initial
-        t.title = title.trimmingCharacters(in: .whitespaces)
+        let typed = typed, time = typed.time ?? time, rule = typed.rule ?? rule
+        t.title = typed.title.trimmingCharacters(in: .whitespaces)
         // A time or a repeat needs a day to hang on: today when none was picked.
-        t.dueDate = date ?? ((time != nil || rule != nil) ? today : nil)
+        t.dueDate = due(typed) ?? ((time != nil || rule != nil) ? today : nil)
         t.dueTime = time
         t.repeat = rule?.encode()
+        if typed.time != nil {
+            // Once the task has landed: the system's question would cover it.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) { Reminders.askPermission() }
+        }
+        if initial.id == nil { Flight.shared.launch(t, today: today, from: field, palette: palette) }
         onSave(t)
         dismiss()
     }
@@ -333,6 +396,30 @@ private struct Chip: View {
         .foregroundStyle(active ? palette.ink : palette.dim)
         .padding(.horizontal, 12).padding(.vertical, 8)
         .background(palette.tile, in: Capsule())
+    }
+}
+
+/// A date, time or repeat read from the title, in solid ink; a tap puts its words back in the title.
+private struct TypedChip: View {
+    let label: String
+    let phrase: String
+    let onKeep: () -> Void
+    @Environment(\.palette) private var palette
+    var body: some View {
+        Button(action: onKeep) {
+            HStack(spacing: 6) {
+                Text(label).font(Type.labelLarge)
+                Image("Icons/ui-x").resizable().frame(width: 14, height: 14).opacity(0.7)
+            }
+            .foregroundStyle(palette.onInk)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .frame(minHeight: 34)
+            .background(palette.ink, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .transition(.scale(scale: 0.85).combined(with: .opacity))
+        .accessibilityLabel("\(label), from “\(phrase)”")
+        .accessibilityHint("Keeps the words in the title instead")
     }
 }
 

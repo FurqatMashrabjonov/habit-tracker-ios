@@ -61,6 +61,13 @@ public enum Haptics {
         #endif
     }
 
+    /// Something dropped into its place.
+    public static func land() {
+        #if os(iOS)
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred(intensity: 0.8)
+        #endif
+    }
+
     /// Undoing a done check.
     public static func undo() {
         #if os(iOS)
