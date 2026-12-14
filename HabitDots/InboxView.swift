@@ -27,6 +27,7 @@ struct InboxView: View {
         ScrollViewReader { list in
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
+                BigTitle(text: "Inbox")
                 if tasks.isEmpty {
                     EmptyInbox { var t = Task(title: ""); t.dueDate = today; onOpen(t) }
                 }
@@ -56,7 +57,7 @@ struct InboxView: View {
         }
         .scrollIndicators(.hidden)
         .softScrollEdges()
-        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 12 } action: { _, now in scrolled.wrappedValue = now }
+        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 30 } action: { _, now in scrolled.wrappedValue = now }
         .minimizesPill(pillMini)
         .pullToSync()
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { Flight.shared.listTop = $0 }

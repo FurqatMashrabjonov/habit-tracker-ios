@@ -44,7 +44,8 @@ extension View {
     /// feels like it has depth instead of being cut off by the screen.
     func edgeSettle() -> some View {
         scrollTransition(.interactive, axis: .vertical) { view, phase in
-            view.scaleEffect(phase.isIdentity ? 1 : 0.95).opacity(phase.isIdentity ? 1 : 0.55)
+            // phase.value follows the finger (0 on screen, ±1 off it); isIdentity would jump in one step.
+            view.scaleEffect(1 - 0.05 * abs(phase.value)).opacity(1 - 0.45 * abs(phase.value))
         }
     }
 

@@ -156,21 +156,40 @@ final class AppModel {
     }
 
     func save(_ task: Task) { _Concurrency.Task { try? await store.save(task) } }
-    func delete(_ task: Task) { _Concurrency.Task { try? await store.delete(task) } }
+    func delete(_ task: Task) {
+        // Its "done · Undo" would save the old copy back: the deleted task would return.
+        if snack?.task != nil && snack?.task == task.id { snack = nil }
+        _Concurrency.Task { try? await store.delete(task) }
+    }
     func complete(_ task: Task) {
         let day = today, store = store
         _Concurrency.Task { try? await store.complete(task, today: day) }
-        snack = Snack(text: "“\(task.title)” done") { _Concurrency.Task { try? await store.save(task) } }
+        snack = Snack(text: "“\(task.title)” done", task: task.id) { _Concurrency.Task { try? await store.save(task) } }
     }
 
     /// A short message over the bottom of the home screen with Undo, as on Android.
     struct Snack: Identifiable {
         let id = UUID()
         let text: String
+        /// The task its Undo brings back, so deleting that task drops the snack.
+        var task: Int64? = nil
         /// nil: a plain message without the Undo button.
         var undo: (@MainActor () -> Void)?
     }
-    var snack: Snack?
+    /// Goes away by itself after 5 s. The timer lives here, not on the snack's view: a view's task
+    /// could be dropped while a sheet or another screen was over it, leaving the snack up for good.
+    var snack: Snack? {
+        didSet {
+            snackTimer?.cancel()
+            guard let id = snack?.id else { return }
+            snackTimer = _Concurrency.Task { [weak self] in
+                try? await _Concurrency.Task.sleep(for: .seconds(5))
+                guard !_Concurrency.Task.isCancelled, let self, self.snack?.id == id else { return }
+                self.snack = nil
+            }
+        }
+    }
+    @ObservationIgnored private var snackTimer: _Concurrency.Task<Void, Never>?
 
     /// Streak lengths worth a word on the home screen.
     private static let milestones: Set<Int> = [7, 30, 50, 100, 200, 365]

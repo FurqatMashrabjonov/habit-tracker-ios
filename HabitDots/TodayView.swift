@@ -27,7 +27,7 @@ struct TodayView: View {
     @Namespace private var zoom
     @Environment(\.requestReview) private var requestReview
     @AppStorage("onboarded") private var onboarded = false
-    /// How far each list is scrolled: past a few points the big title folds into the button row.
+    /// How far each list is scrolled: once the big title has mostly gone under the button row, the small one shows.
     @State private var habitsScrolled = false
     @State private var inboxScrolled = false
     /// The pill shrinks to the current tab while a list scrolls down (iOS 26 tab bars), back on scroll up.
@@ -118,7 +118,6 @@ struct TodayView: View {
                 SnackBar(text: snack.text, onUndo: snack.undo.map { undo in { undo(); model.snack = nil } })
                     .padding(.bottom, 76)
                     .id(snack.id)
-                    .task { try? await _Concurrency.Task.sleep(for: .seconds(5)); if model.snack?.id == snack.id { model.snack = nil } }
             }
         }
         .animation(.snappy, value: model.snack?.id)
@@ -162,17 +161,6 @@ struct TodayView: View {
                     .opacity(folded ? 1 : 0).offset(y: folded ? 0 : 8)
                     .allowsHitTesting(false)
             }
-            HStack(spacing: 6) {
-                Text(inbox ? "Inbox" : "Habits")
-                    .font(Type.titleLarge)
-                    .contentTransition(.opacity)
-                Spacer()
-            }
-            .frame(height: folded ? 0 : 48, alignment: .top)
-            .opacity(folded ? 0 : 1)
-            .scaleEffect(folded ? 0.85 : 1, anchor: .leading)
-            .clipped()
-            .animation(.easeOut(duration: 0.22), value: inbox)
         }
         .padding(.horizontal, 16)
         .animation(.spring(response: 0.35, dampingFraction: 0.9), value: folded)
@@ -183,6 +171,7 @@ struct TodayView: View {
     private var habits: some View {
         ScrollView {
             LazyVStack(spacing: 12) {
+                BigTitle(text: "Habits")
                 if let rows = model.rows, rows.isEmpty { EmptyHabits { adding = true } }
                 ForEach(sorted) { row in
                     HabitCard(row: row, today: model.today) { model.toggle(row.tracker) }
@@ -219,7 +208,7 @@ struct TodayView: View {
         }
         .scrollIndicators(.hidden)
         .softScrollEdges()
-        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 12 } action: { _, now in habitsScrolled = now }
+        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 30 } action: { _, now in habitsScrolled = now }
         .minimizesPill($pillMini)
         .pullToSync()
         .onChange(of: model.rows != nil, initial: true) { _, loaded in
@@ -638,6 +627,18 @@ extension View {
             else if new - old > 6 { if !mini.wrappedValue { mini.wrappedValue = true } }
             else if old - new > 6 { if mini.wrappedValue { mini.wrappedValue = false } }
         }
+    }
+}
+
+/// The large page title, first in the list so it scrolls away under the button row. It used to sit
+/// in the header and fold to zero height, which resized the list: a short list then bounced between
+/// folded and unfolded and shook.
+struct BigTitle: View {
+    let text: String
+    var body: some View {
+        Text(text).font(Type.titleLarge)
+            .frame(maxWidth: .infinity, minHeight: 36, alignment: .topLeading)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
