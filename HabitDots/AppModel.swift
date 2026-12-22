@@ -70,7 +70,7 @@ final class AppModel {
             #if DEBUG
             let args = CommandLine.arguments
             if args.contains("-dbfail"), fails < 2 { fails += 1; throw CocoaError(.fileReadNoPermission) }
-            if args.contains("-fresh") { ReminderSetup.clearTasks(); return AppModel(store: try HabitStore(path: nil)) }
+            if args.contains("-fresh") { ReminderSetup.clearTasks(); InboxPlan().save(); return AppModel(store: try HabitStore(path: nil)) }
             #endif
             return AppModel(store: try HabitStore(path: databasePath))
         } catch {
@@ -190,6 +190,7 @@ final class AppModel {
         // Task ids are the old database's; its styles would land on other tasks.
         ReminderSetup.clearTasks()
         taskStyles = [:]
+        plan = InboxPlan()
         Sync.shared.reset() // the restored habits go up to the account on the next sync
         observe()
     }
@@ -213,6 +214,29 @@ final class AppModel {
             ReminderSetup.setTask(id, style)
             taskStyles = ReminderSetup.taskStyles()
             remindersChanged(.tasks) // a new style alone changes no row
+        }
+    }
+    /// This evening's tasks and the dragged order, on this phone only.
+    var plan = InboxPlan.load() { didSet { if plan != oldValue { plan.save() } } }
+    /// Puts a task off to another day or part of today, or drags it: `row` is its new section in order.
+    func move(_ task: Task, to place: InboxPlace, row: [Int64]? = nil) {
+        guard let id = task.id else { return }
+        let before = plan, from = plan.place(task, today: today)
+        // Dragged about inside Today, an overdue task keeps its date.
+        let moved = from == place && row != nil ? task : InboxPlan.moved(task, to: place, today: today)
+        plan.keep(only: Set(tasks.compactMap(\.id)))
+        plan.move(id, to: place, today: today, row: row)
+        if moved != task { write("move a task") { [store] in try await store.save(moved) } }
+        guard from != place || moved != task else { return }
+        let where_ = switch place {
+        case .today: "Today"
+        case .evening: "This evening"
+        case .day(let d): Words.due(d, today: today)
+        case .noDate: "No date"
+        }
+        snack = Snack(text: "Moved to \(where_)", task: id) { [self] in
+            plan = before
+            if moved != task { write("undo a move") { [store] in try await store.save(task) } }
         }
     }
     func delete(_ task: Task) {

@@ -3,55 +3,44 @@ import HabitData
 import HabitDesign
 import HabitDomain
 
-/// Tasks next to the habits, as on Android: Overdue, Today, Upcoming and No date, each a soft card of rows.
+/// Tasks next to the habits: today large and first, this evening's under it, then the days to come as one
+/// quiet list, and the ones with no date folded away. A row swiped left asks when; held, it is dragged.
 struct InboxView: View {
     let onOpen: (Task) -> Void
     var scrolled: Binding<Bool> = .constant(false)
     var pillMini: Binding<Bool> = .constant(false)
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var palette
-    @SceneStorage("inbox.showDone") private var showDone = true
+    @SceneStorage("inbox.doneOpen") private var showDone = false
+    @SceneStorage("inbox.noDateOpen") private var showNoDate = false
     /// Shared with the Inbox widget, so both list in the same order (Android 1.2.4).
     @AppStorage(InboxOrder.key, store: Shared.defaults) private var todayFirst = false
+    @State private var asking: Task?
+    /// The task in the finger's hold, and where it would land.
+    @State private var held: Task?
+    @State private var aim: Aim?
+    struct Aim: Equatable { let place: InboxPlace, before: Int64? }
 
     var body: some View {
         let today = model.today
         let tasks = model.tasks
-        let late = ("Overdue", tasks.filter { $0.dueDate.map { $0 < today } == true })
-        let now = ("Today", tasks.filter { $0.dueDate == today })
-        let groups: [(String, [Task])] = ((todayFirst ? [now, late] : [late, now]) + [
-        ] + Self.upcoming(tasks, today: today) + [
-            ("No date", tasks.filter { $0.dueDate == nil }),
-        ]).filter { !$0.1.isEmpty }
+        let sections = model.plan.sections(tasks, today: today, todayFirst: todayFirst)
+        let items = items(sections, today: today)
         ScrollViewReader { list in
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 12) {
-                BigTitle(text: "Inbox")
+            LazyVStack(alignment: .leading, spacing: 0) {
+                BigTitle(text: "Today")
+                Text(today.start.formatted(.dateTime.weekday(.wide).day().month(.wide))).font(Type.bodyMedium).foregroundStyle(palette.dim)
+                    .padding(.bottom, 8)
                 if tasks.isEmpty {
                     EmptyInbox { var t = Task(title: ""); t.dueDate = today; onOpen(t) }
-                }
-                ForEach(groups, id: \.0) { title, items in
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(title).font(Type.titleMedium)
-                        VStack(spacing: 0) {
-                            ForEach(Array(items.enumerated()), id: \.element.id) { i, task in
-                                if i > 0 { Divider().overlay(palette.hairline).padding(.leading, 52) }
-                                TaskRow(task: task, today: today, hideDate: title.contains(" · "), onComplete: { model.complete(task) }, onOpen: { onOpen(task) })
-                                    .lands(task)
-                                    .id("task \(task.id ?? 0)")
-                                    .transition(.opacity.combined(with: .move(edge: .top)))
-                            }
-                        }
-                        .padding(.vertical, 6)
-                        .background(palette.background, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: Radius.small, style: .continuous).stroke(palette.softBorder, lineWidth: 1))
-                    }
-                    .edgeSettle()
+                } else {
+                    ForEach(items) { item($0) }
                 }
                 if model.doneCount > 0 { history(today: today) }
             }
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 96)
-            .animation(.spring(response: 0.4, dampingFraction: 0.85), value: tasks.map(\.id))
+            .animation(.spring(response: 0.4, dampingFraction: 0.85), value: items.map(\.id))
             .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.doneTasks.map(\.id))
         }
         .scrollIndicators(.hidden)
@@ -62,54 +51,187 @@ struct InboxView: View {
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { Flight.shared.listTop = $0 }
         // A task on its way here: bring its row into sight to land on.
         .onChange(of: tasks.map(\.id)) {
-            guard let task = tasks.first(where: { $0.createdAt == Flight.shared.flying }),
-                  let group = groups.first(where: { $0.1.contains(task) })?.0 else { return }
+            guard let task = tasks.first(where: { $0.createdAt == Flight.shared.flying }) else { return }
+            if task.dueDate == nil { showNoDate = true } // folded, it would have nowhere to land
             _Concurrency.Task {
                 try? await _Concurrency.Task.sleep(for: .milliseconds(50)) // the list lays the row out, if it's near
                 if Flight.shared.rowInSight { return }
                 // Far down, the row doesn't exist until its group is on screen.
                 if Flight.shared.row == nil {
-                    withAnimation(.snappy(duration: 0.3)) { list.scrollTo(group, anchor: .center) }
+                    withAnimation(.snappy(duration: 0.3)) { list.scrollTo("task \(task.id ?? 0)", anchor: .center) }
                     for _ in 0..<20 where Flight.shared.row == nil { try? await _Concurrency.Task.sleep(for: .milliseconds(20)) }
                 }
                 withAnimation(.snappy(duration: 0.35)) { list.scrollTo("task \(task.id ?? 0)", anchor: UnitPoint(x: 0.5, y: 0.45)) }
             }
         }
         }
+        .onChange(of: todayFirst) { model.plan.clearOrder() } // the menu's order, not what was dragged before
+        .sheet(item: $asking) { task in
+            WhenSheet(task: task, place: model.plan.place(task, today: today), today: today) { model.move(task, to: $0) }
+        }
     }
+
+    private func title(_ text: String) -> some View {
+        Text(text).font(Type.titleMedium).padding(.top, 22).padding(.bottom, 2).accessibilityAddTraits(.isHeader)
+    }
+
+    /// A section title that opens and closes, with how many are inside.
+    private func fold(_ text: String, count: Int, open: Bool, toggle: @escaping () -> Void) -> some View {
+        Button { withAnimation(.snappy) { toggle() } } label: {
+            HStack(spacing: 6) {
+                Text(text).font(Type.titleMedium)
+                Text("\(count)").font(Type.labelLarge).foregroundStyle(palette.dim)
+                Spacer()
+                Image("Icons/ui-caret-down").resizable().frame(width: 18, height: 18)
+                    .foregroundStyle(palette.dim)
+                    .rotationEffect(.degrees(open ? 0 : -90))
+            }
+            .padding(.top, 22).padding(.bottom, 2)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(open ? .isSelected : [])
+    }
+
+    /// One line of the list. A single run of them, so a task moved to another section stays the same row:
+    /// it slides there instead of leaving one list and turning up in the next.
+    private struct Item: Identifiable {
+        enum Kind { case title(String), row(Task, index: Int), empty(String), noDate(Int, open: Bool) }
+        let id: String
+        let kind: Kind
+        let place: InboxPlace
+        var tasks: [Task] = []
+    }
+
+    private func items(_ sections: [(place: InboxPlace, tasks: [Task])], today: Day) -> [Item] {
+        let by = Dictionary(uniqueKeysWithValues: sections.map { ($0.place, $0.tasks) })
+        var out: [Item] = []
+        func add(_ place: InboxPlace, empty: String) {
+            let tasks = by[place] ?? []
+            if tasks.isEmpty { out.append(Item(id: "empty \(place)", kind: .empty(empty), place: place)) }
+            for (i, t) in tasks.enumerated() { out.append(Item(id: "task \(t.id ?? 0)", kind: .row(t, index: i), place: place, tasks: tasks)) }
+        }
+        add(.today, empty: by[.evening] == nil ? "All clear for today" : "Nothing before the evening")
+        // While a task is held every place it can go is there, empty or not.
+        if by[.evening] != nil || held != nil {
+            out.append(Item(id: "evening", kind: .title("This evening"), place: .evening))
+            add(.evening, empty: "Drop here for tonight")
+        }
+        let days = Set(sections.compactMap { if case .day(let d) = $0.place { d } else { nil } } + (held == nil ? [] : (1...6).map { today + $0 })).sorted()
+        if !days.isEmpty { out.append(Item(id: "next", kind: .title("Next"), place: .day(today + 1))) }
+        for d in days { add(.day(d), empty: Self.day(d, today: today)) }
+        let undated = by[.noDate]?.count ?? 0, droppable = held.map { $0.repeat == nil } ?? false
+        if undated > 0 || droppable {
+            // Nothing but undated tasks: folded, the page would look empty.
+            let open = showNoDate || undated == model.tasks.count
+            out.append(Item(id: "noDate", kind: .noDate(undated, open: open), place: .noDate))
+            if open || droppable { add(.noDate, empty: "Drop here for no date") }
+        }
+        return out
+    }
+
+    @ViewBuilder
+    private func item(_ item: Item) -> some View {
+        switch item.kind {
+        case .title(let text): title(text)
+        case .noDate(let n, let open): fold("No date", count: n, open: open) { showNoDate.toggle() }
+        case .empty(let text):
+            Text(text).font(Type.bodyMedium).foregroundStyle(palette.dim)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .background(aim?.place == item.place ? palette.tile : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .onDrop(of: [.text], delegate: Drop(view: self, place: item.place, items: [], index: 0))
+        case .row(let task, let i):
+            TaskRow(task: task, today: model.today, onComplete: { model.complete(task) }, onOpen: { onOpen(task) }, onWhen: { asking = task })
+                .overlay(alignment: .top) { if aim == Aim(place: item.place, before: task.id) { DropLine() } }
+                .overlay(alignment: .bottom) { if i == item.tasks.count - 1, aim == Aim(place: item.place, before: nil) { DropLine() } }
+                .lands(task)
+                .onDrag {
+                    Haptics.tick()
+                    held = task
+                    return HeldItem { held = nil; aim = nil }
+                } preview: {
+                    Text(task.title).font(Type.bodyLarge).lineLimit(1).foregroundStyle(palette.ink)
+                        .padding(.horizontal, 16).padding(.vertical, 11).background(palette.surfaceLow)
+                }
+                .onDrop(of: [.text], delegate: Drop(view: self, place: item.place, items: item.tasks, index: i))
+                .transition(.opacity)
+        }
+    }
+
+    /// Over a row: above its middle the task lands before it, below after it.
+    private struct Drop: DropDelegate {
+        let view: InboxView
+        let place: InboxPlace
+        let items: [Task]
+        let index: Int
+
+        private func target(_ y: CGFloat) -> Aim {
+            // ponytail: half of a one-line row; a two-line row's middle sits a little lower
+            let at = y < 23 ? index : index + 1
+            return Aim(place: place, before: at < items.count ? items[at].id : nil)
+        }
+        func validateDrop(info: DropInfo) -> Bool { view.held != nil && !(place == .noDate && view.held?.repeat != nil) }
+        func dropUpdated(info: DropInfo) -> DropProposal? {
+            let to = target(info.location.y)
+            if view.aim != to { view.aim = to }
+            return DropProposal(operation: .move)
+        }
+        func dropExited(info: DropInfo) { if view.aim?.place == place { view.aim = nil } }
+        func performDrop(info: DropInfo) -> Bool {
+            guard let task = view.held, let id = task.id else { return false }
+            let to = target(info.location.y)
+            var row = items.compactMap(\.id)
+            if to.before != id { // dropped where it was: nothing moves
+                row.removeAll { $0 == id }
+                row.insert(id, at: to.before.flatMap { row.firstIndex(of: $0) } ?? row.count)
+            }
+            view.held = nil
+            view.aim = nil
+            view.model.move(task, to: place, row: row)
+            return true
+        }
+    }
+
+    /// "Tomorrow", "Fri 25" within the week, "Jan 14" after it.
+    static func day(_ d: Day, today: Day) -> String {
+        if d == today + 1 { return "Tomorrow" }
+        return d < today + 7 ? d.start.formatted(.dateTime.weekday(.abbreviated)) + " \(d.day)" : d.start.formatted(.dateTime.month(.abbreviated).day())
+    }
+}
+
+/// Where a dragged task would land.
+private struct DropLine: View {
+    @Environment(\.palette) private var palette
+    var body: some View { Capsule().fill(palette.ink).frame(height: 2) }
+}
+
+/// What a drag carries. iOS doesn't tell SwiftUI (before 26) that a drag was let go of outside a drop
+/// target, but it lets go of this then.
+private final class HeldItem: NSItemProvider, @unchecked Sendable {
+    private var end: (@MainActor () -> Void)?
+    convenience init(end: @escaping @MainActor () -> Void) {
+        self.init()
+        registerObject("task" as NSString, visibility: .ownProcess)
+        self.end = end
+    }
+    deinit { if let end { DispatchQueue.main.async { end() } } }
 }
 
 extension InboxView {
     /// What's been done, by day, at the bottom; older days load as they scroll into view.
     @ViewBuilder
     func history(today: Day) -> some View {
-        Button { withAnimation(.snappy) { showDone.toggle() } } label: {
-            HStack {
-                Text("Done · \(model.doneCount)").font(Type.titleMedium)
-                Spacer()
-                Image("Icons/ui-caret-down").resizable().frame(width: 18, height: 18)
-                    .foregroundStyle(palette.dim)
-                    .rotationEffect(.degrees(showDone ? 0 : -90))
-            }
-            .padding(.top, 8)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(showDone ? .isSelected : [])
+        fold("Done", count: model.doneCount, open: showDone) { showDone.toggle() }
         if showDone {
             let days = Dictionary(grouping: model.doneTasks) { Day.from(millis: $0.completedAt ?? 0) }
             ForEach(days.keys.sorted(by: >), id: \.self) { day in
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(Words.longDate(day, today: today)).font(Type.labelLarge).foregroundStyle(palette.dim)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Words.longDate(day, today: today)).font(Type.labelLarge).foregroundStyle(palette.dim).padding(.top, 8)
                     VStack(spacing: 0) {
-                        ForEach(Array((days[day] ?? []).enumerated()), id: \.element.id) { i, task in
-                            if i > 0 { Divider().overlay(palette.hairline).padding(.leading, 52) }
+                        ForEach(days[day] ?? []) { task in
                             DoneRow(task: task, onReopen: { model.reopen(task) }, onOpen: { onOpen(task) })
                         }
                     }
-                    .padding(.vertical, 4)
-                    .background(palette.background, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Radius.small, style: .continuous).stroke(palette.softBorder, lineWidth: 1))
                 }
                 .transition(.opacity)
             }
@@ -122,20 +244,6 @@ extension InboxView {
 }
 
 /// A done task in the history: struck through; its filled check takes it back to the Inbox.
-extension InboxView {
-    /// Upcoming tasks one group per day, titled with the date and weekday ("Tomorrow · Saturday",
-    /// "Dec 11 · Friday"), like a day planner rather than one long "Upcoming" list.
-    static func upcoming(_ tasks: [Task], today: Day) -> [(String, [Task])] {
-        let later = tasks.filter { $0.dueDate.map { $0 > today } == true }
-        let days = Array(Set(later.compactMap(\.dueDate))).sorted()
-        return days.map { day in
-            let weekday = day.start.formatted(.dateTime.weekday(.wide))
-            let date = day == today + 1 ? "Tomorrow" : day.start.formatted(.dateTime.month(.abbreviated).day())
-            return ("\(date) · \(weekday)", later.filter { $0.dueDate == day })
-        }
-    }
-}
-
 struct DoneRow: View {
     let task: Task
     let onReopen: () -> Void
@@ -149,7 +257,7 @@ struct DoneRow: View {
             Text(task.title).font(Type.bodyLarge).foregroundStyle(palette.dim).strikethrough().lineLimit(1)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 12).padding(.vertical, 8)
+        .padding(.vertical, 6)
         .contentShape(Rectangle())
         .onTapGesture(perform: onOpen)
     }
@@ -190,10 +298,11 @@ struct EmptyInbox: View {
 struct TaskRow: View {
     let task: Task
     let today: Day
-    /// Under a day's own header ("7 Dec · Monday") the date would only repeat it.
-    var hideDate = false
     let onComplete: () -> Void
     let onOpen: () -> Void
+    /// Swiped left. (Right is the way back to the habits.)
+    var onWhen: (() -> Void)? = nil
+    @State private var pulled: CGFloat = 0
     @Environment(AppModel.self) private var app
     @Environment(\.palette) private var palette
     /// None for the row in flight: it is drawn in a window of its own, which inherits nothing.
@@ -202,12 +311,14 @@ struct TaskRow: View {
     /// Where the check is, for the burst; a plain box, so scrolling redraws nothing.
     @State private var place = Place()
     private final class Place { var check = CGRect.zero }
+    /// Pulled this far, letting go asks when.
+    private static let far: CGFloat = 64
 
     var body: some View {
         let now = Calendar.current.dateComponents([.hour, .minute], from: Date())
         let overdue = task.overdue(today: today, now: ClockTime(now.hour ?? 0, now.minute ?? 0))
         let meta = [
-            task.dueDate.flatMap { $0 == today || hideDate ? nil : Words.due($0, today: today) },
+            task.dueDate.flatMap { $0 == today ? nil : $0 < today ? "from \($0.start.formatted(.dateTime.month(.abbreviated).day()))" : InboxView.day($0, today: today) },
             task.dueTime?.description,
             Repeat.decode(task.repeat).map { Words.repeat($0) },
         ].compactMap { $0 }.joined(separator: "  ·  ")
@@ -220,28 +331,50 @@ struct TaskRow: View {
             }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { place.check = $0 }
             .accessibilityLabel("Complete \(task.title)")
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 6) {
-                    Text(task.title).font(Type.bodyLarge).lineLimit(2).strikethrough(completing)
-                }
-                if !meta.isEmpty {
-                    // Overdue is bold ink, never red: the app stays black and white.
-                    HStack(spacing: 5) {
-                        if task.dueTime != nil, let style = task.id.flatMap({ app.taskStyles[$0] }) {
-                            StyleGlyph(style: style, size: 13).accessibilityHidden(false).accessibilityLabel("\(style.label) reminder")
-                        }
-                        Text(meta).font(overdue ? Type.text(12, .bold) : Type.labelMedium)
+            let title = Text(task.title).font(Type.bodyLarge).strikethrough(completing)
+            if meta.isEmpty { title.lineLimit(2); Spacer(minLength: 0) } else {
+                let note = HStack(spacing: 5) {
+                    if task.dueTime != nil, let style = task.id.flatMap({ app.taskStyles[$0] }) {
+                        StyleGlyph(style: style, size: 13).accessibilityHidden(false).accessibilityLabel("\(style.label) reminder")
                     }
-                    .foregroundStyle(overdue ? palette.ink : palette.dim)
+                    // A reminder gone by today is bold ink, never red: the app stays black and white.
+                    Text(meta).font(overdue && task.dueDate == today ? Type.text(12, .bold) : Type.labelMedium)
+                }
+                .foregroundStyle(overdue && task.dueDate == today ? palette.ink : palette.dim)
+                // Beside the title; under it when both don't fit.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { title.lineLimit(1); Spacer(minLength: 0); note.lineLimit(1) }
+                    VStack(alignment: .leading, spacing: 1) { title.lineLimit(2); note }.frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 12).padding(.vertical, 8)
+        .padding(.vertical, 6)
+        .frame(minHeight: 46)
+        .background { if pulled < 0 { palette.background } }
+        .offset(x: pulled)
+        .background(alignment: .trailing) {
+            if pulled < 0 {
+                Text("When").font(Type.labelLarge).foregroundStyle(-pulled > Self.far ? palette.onInk : palette.ink)
+                    .frame(maxHeight: .infinity).frame(width: max(-pulled - 8, 0)).clipped()
+                    .background(-pulled > Self.far ? palette.ink : palette.tile, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .padding(.vertical, 2)
+            }
+        }
+        .sensoryFeedback(.impact(weight: .light), trigger: -pulled > Self.far) { _, now in now }
         .opacity(completing ? 0.45 : 1)
         .animation(.easeOut(duration: 0.4), value: completing)
         .contentShape(Rectangle())
         .onTapGesture(perform: onOpen)
+        .gesture(SwipeLeft { x, ended in
+            guard let onWhen, !completing else { return }
+            if ended {
+                if -pulled > Self.far { onWhen() }
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { pulled = 0 }
+            } else {
+                pulled = x > -110 ? min(x, 0) : -110 + (x + 110) * 0.25
+            }
+        })
+        .accessibilityAction(named: "Change the day") { onWhen?() }
         .onChange(of: task.dueDate) { _, _ in completing = false } // a repeating task came back with its next date
         // Undo brings the task back: the row may be the same view, so the check plays again from open.
         .onChange(of: task.done) { _, done in if !done { completing = false } }
@@ -479,7 +612,7 @@ private struct TypedChip: View {
     }
 }
 
-private struct DateSheet: View {
+struct DateSheet: View {
     @State var day: Day
     let from: Day
     let onPick: (Day) -> Void

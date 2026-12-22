@@ -111,15 +111,16 @@ private struct FlyingTask: View {
         case .flying, .hit: (1, false)
         case .landed: (1, true)
         }
-        let full = flight.row?.width ?? width - 32
-        let start = CGPoint(x: flight.row?.minX ?? 16, y: flight.startY)
-        let end = flight.row.map { CGPoint(x: $0.minX, y: $0.midY) } ?? start
+        // The card reaches past the row on both sides, so its words land exactly on the row's.
+        let full = (flight.row?.width ?? width - 32) + 2 * Self.inset
+        let start = CGPoint(x: (flight.row?.minX ?? 16) - Self.inset, y: flight.startY)
+        let end = flight.row.map { CGPoint(x: $0.minX - Self.inset, y: $0.midY) } ?? start
         // As far right as the row leaves room for.
-        let bulge = min(96, max(0, width - 16 - size.width - max(start.x, end.x)))
+        let bulge = min(96, max(0, width - 4 - size.width - max(start.x, end.x)))
         let shape = RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
         ZStack(alignment: .topLeading) {
         if flight.hits > 0, let row = flight.row {
-            Splash(card: CGRect(x: row.minX, y: row.minY, width: size.width, height: row.height))
+            Splash(card: CGRect(x: end.x, y: row.minY, width: size.width, height: row.height))
         }
         // As wide as its words, or the list's width (and wrapped as there) when they don't fit.
         ViewThatFits(in: .horizontal) {
@@ -158,9 +159,11 @@ private struct FlyingTask: View {
     }
 
     private var row: some View {
-        TaskRow(task: flight.task, today: flight.today, hideDate: flight.task.dueDate.map { $0 > flight.today } == true, onComplete: {}, onOpen: {})
+        TaskRow(task: flight.task, today: flight.today, onComplete: {}, onOpen: {})
             .foregroundStyle(palette.ink)
+            .padding(.horizontal, Self.inset)
     }
+    private static let inset: CGFloat = 14
 }
 
 /// Drops thrown off the card's edges as it lands: small, close and gone in a moment, so the burst of a
