@@ -34,6 +34,14 @@ import HabitData
         #expect(store.require())
     }
 
+    @Test func productIdsNameTheirPlan() {
+        #expect(Store.plan(of: "pro_monthly") == Store.monthly)
+        #expect(Store.plan(of: "pro_monthly:monthly") == Store.monthly) // Google Play's
+        #expect(Store.plan(of: "pro_yearly:yearly") == Store.yearly)
+        #expect(Store.plan(of: "pro_lifetime") == Store.lifetime)
+        #expect(Store.name(Store.monthly) == "Monthly")
+    }
+
     @Test func pricesWaitForTheStore() {
         let store = Store()
         #expect(store.price(Store.yearly) == nil)

@@ -22,7 +22,7 @@
         {
           "adHocOffers" : [ ],
           "codeOffers" : [ ],
-          "displayPrice" : "7.99",
+          "displayPrice" : "9.99",
           "familyShareable" : false,
           "groupNumber" : 1,
           "internalID" : "6743000002",
@@ -31,6 +31,21 @@
           "productID" : "pro_yearly",
           "recurringSubscriptionPeriod" : "P1Y",
           "referenceName" : "Pro Yearly",
+          "subscriptionGroupID" : "21500001",
+          "type" : "RecurringSubscription"
+        },
+        {
+          "adHocOffers" : [ ],
+          "codeOffers" : [ ],
+          "displayPrice" : "1.99",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "6743000004",
+          "introductoryOffer" : null,
+          "localizations" : [ { "description" : "Every Pro feature, billed monthly.", "displayName" : "HabitDots Pro Monthly", "locale" : "en_US" } ],
+          "productID" : "pro_monthly",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "Pro Monthly",
           "subscriptionGroupID" : "21500001",
           "type" : "RecurringSubscription"
         }

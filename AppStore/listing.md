@@ -14,6 +14,19 @@ A black and white habit tracker. Check off a habit, watch the wall of dots fill 
 ## Keywords [100]
 habit,tracker,streak,routine,goals,daily,minimal,widget,heatmap,checklist,todo,reminder,dumbphone
 
+## What's New in 1.0.1 (en-US)
+```
+Year in dots is here. A new Home Screen widget shows your whole year, one dot a day: a grid, a calendar, a big number or a ring, in three sizes.
+
+• Share your year as a picture. Swipe to pick a style.
+• A new Inbox: today first, then this evening and the days ahead. Swipe a task left to pick a day, or hold and drag it.
+• Type "Call mom tomorrow 14:30" and the date sets itself.
+• Several reminders a day for one habit.
+• Loud reminders ring like an alarm, even on silent (iOS 26 and later).
+• Finishing a habit feels better: it turns into a dot.
+• Fixed crashes with reminders and a list that shook while scrolling.
+```
+
 ## ASO update for the next version (1.0.1) — 2026-12-06
 1.0 went to review with the fields above; the keyword field only changes with a new version. Source: habit-tracker/reports/HabitDots ASO strategiyasi.md.
 | Field | Text | Size |
@@ -71,7 +84,7 @@ HABITDOTS PRO
 • Unlimited habits (free covers 4)
 • Sync between iPhone and Android with Apple or Google sign-in
 • Evening check-in: one quiet nudge when today is still open
-Pro is a yearly subscription with a free trial, or a one-time lifetime purchase. The subscription renews automatically unless cancelled at least 24 hours before the end of the period; manage it in Settings › Apple Account › Subscriptions.
+Pro is a yearly subscription with a free trial, a monthly subscription, or a one-time lifetime purchase. Subscriptions renew automatically unless cancelled at least 24 hours before the end of the period; manage them in Settings › Apple Account › Subscriptions.
 
 Terms: https://habitdots.app/terms
 Privacy: https://habitdots.app/privacy

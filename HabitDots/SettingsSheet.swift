@@ -27,7 +27,7 @@ struct SettingsSheet: View {
                 // Owned: one quiet row with the plan; the big dark card is for selling only.
                 if store.active {
                     RowGroup {
-                        NavRow(label: "HabitDots Pro", icon: "ui-sparkle-fill", value: store.plan.map { $0 == Store.lifetime ? "Lifetime" : "Yearly" }, pro: true) { ProPage() }
+                        NavRow(label: "HabitDots Pro", icon: "ui-sparkle-fill", value: store.plan.map(Store.name), pro: true) { ProPage() }
                     }
                 } else {
                     ProCard { paywall = true }
@@ -583,7 +583,7 @@ struct ProPage: View {
             VStack(alignment: .leading, spacing: 4) {
                 Image("Icons/ui-sparkle-fill").resizable().frame(width: 26, height: 26).padding(.bottom, 8)
                 Text("HabitDots Pro").font(Type.headlineSmall)
-                Text(lifetime ? "Lifetime: yours for good" : store.active ? "Yearly" : "Not active")
+                Text(lifetime ? "Lifetime: yours for good" : store.active ? Store.name(store.plan ?? Store.yearly) : "Not active")
                     .font(Type.bodyLarge).foregroundStyle(palette.dim)
             }
             .padding(.horizontal, 4).padding(.top, 8).padding(.bottom, 4)
@@ -596,11 +596,11 @@ struct ProPage: View {
                 GroupTitle("Plan")
                 RowGroup {
                     if let status = m.status { Row(label: status, icon: "ui-calendar-blank", chevron: false) {} }
-                    if !lifetime, !m.play, let price = store.price(Store.yearly) { Row(label: "Price", value: "\(price) a year", chevron: false) {} }
+                    if !lifetime, !m.play, let price = store.price(store.plan ?? Store.yearly) { Row(label: "Price", value: "\(price) a \(store.plan == Store.monthly ? "month" : "year")", chevron: false) {} }
                     if let since = m.since { Row(label: "Pro since", value: since.formatted(date: .abbreviated, time: .omitted), chevron: false) {} }
                 }
                 if m.trial { FootNote(m.renews ? "Then it renews yearly. Cancel at least a day before the trial ends and you won't be charged." : "It won't renew, so you won't be charged.") }
-                if m.yearlyToo { FootNote("You also have a yearly plan. Lifetime doesn't need it: cancel it below so it doesn't renew.") }
+                if m.subscribedToo { FootNote("You also have a subscription. Lifetime doesn't need it: cancel it below so it doesn't renew.") }
             }
             GroupTitle("Included")
             RowGroup {
@@ -608,8 +608,8 @@ struct ProPage: View {
                 Row(label: "Evening check-in", icon: "ui-bell", chevron: false) {}
                 Row(label: "Sync between phones", icon: "ui-cloud", chevron: false) {}
             }
-            // Lifetime has nothing to manage, unless a yearly plan still runs beside it.
-            if let m, !lifetime || m.yearlyToo {
+            // Lifetime has nothing to manage, unless a subscription still runs beside it.
+            if let m, !lifetime || m.subscribedToo {
                 Spacer().frame(height: 12)
                 if m.play {
                     RowGroup {

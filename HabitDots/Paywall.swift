@@ -5,12 +5,12 @@ import HabitDomain
 
 /// What Pro adds, in three beats: your own wall up top ("Keep every dot"), the perks as rows that
 /// come in as you scroll, then what stays free. The plan switch and the button stay pinned at the bottom, and the button names
-/// the plan picked. Lifetime comes first: it is what people buy.
+/// the plan picked. Yearly comes first, as it is the one with a free trial.
 struct Paywall: View {
     @Environment(\.palette) private var palette
     @Environment(\.dismiss) private var dismiss
     @State private var store = Store.shared
-    @State private var choice = Store.lifetime
+    @State private var choice = Store.yearly
     @Namespace private var plan
     @State private var busy = false
     @State private var message: String?
@@ -55,16 +55,19 @@ struct Paywall: View {
         .animation(.snappy, value: message)
     }
 
-    /// Pinned: the two plans and the button, whatever is on screen above them.
+    /// Pinned: the plans and the button, whatever is on screen above them.
     private var buyBar: some View {
         let trial = store.trialDays
         let ready = store.products[choice] != nil
         let lifetime = store.price(Store.lifetime) ?? "$19.99"
         let yearly = store.price(Store.yearly) ?? "$9.99"
+        let monthly = store.price(Store.monthly) ?? "$1.99"
         return VStack(spacing: 8) {
             planSwitch {
-                pill(Store.lifetime, "Lifetime · \(lifetime)", "Pay once")
-                pill(Store.yearly, "Yearly · \(yearly)", trial.map { "\($0) days free" } ?? "\(store.monthlyOfYearly ?? "$0.67") / month")
+                pill(Store.yearly, yearly, trial.map { "\($0) days free" } ?? "\(store.monthlyOfYearly ?? "$0.83") / month")
+                // Hidden until the store sells it; debug builds always show it, to see the layout.
+                if store.products[Store.monthly] != nil || Pro.debuggable { pill(Store.monthly, monthly, "per month") }
+                pill(Store.lifetime, lifetime, "pay once")
             }
             Button {
                 busy = true
@@ -80,10 +83,11 @@ struct Paywall: View {
             } label: {
                 ZStack {
                     if busy { ProgressView().tint(palette.onInk) } else {
-                        // The button names the plan picked, so a switch between the two always shows.
+                        // The button names the plan picked, so a switch between them always shows.
                         Text(!ready ? "Not available yet"
                              : choice == Store.yearly && trial != nil ? "Start free trial"
                              : choice == Store.yearly ? "Get Pro · \(yearly) a year"
+                             : choice == Store.monthly ? "Get Pro · \(monthly) a month"
                              : "Get Pro for life · \(lifetime)")
                             .font(Type.titleSmall)
                     }
@@ -95,15 +99,15 @@ struct Paywall: View {
             .disabled(!ready || busy)
             .buttonStyle(Bouncy(scale: 0.97))
             Text(choice == Store.lifetime ? "One payment, yours for good."
-                 : trial != nil ? "Billed yearly after the trial. Cancel anytime in Settings › Apple Account › Subscriptions."
-                 : "Billed yearly. Cancel anytime in Settings › Apple Account › Subscriptions.")
+                 : choice == Store.yearly && trial != nil ? "Free for \(trial!) days, then \(yearly) a year. Cancel anytime in Settings › Apple Account › Subscriptions."
+                 : "Billed \(choice == Store.monthly ? "monthly" : "yearly"). Cancel anytime in Settings › Apple Account › Subscriptions.")
                 .font(Type.bodySmall).foregroundStyle(palette.dim).multilineTextAlignment(.center).frame(maxWidth: .infinity)
         }
         .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 4)
         .background(palette.background.shadow(.drop(color: .black.opacity(0.12), radius: 8, y: -2)))
     }
 
-    /// The two plans in one capsule: on iOS 26 a glass track with a glass lens that slides to the
+    /// The plans in one capsule: on iOS 26 a glass track with a glass lens that slides to the
     /// picked plan (like the tab pill); before it, a grey track with a white thumb.
     @ViewBuilder private func planSwitch<C: View>(@ViewBuilder _ plans: () -> C) -> some View {
         if #available(iOS 26.0, *) {
@@ -125,13 +129,14 @@ struct Paywall: View {
         }
     }
 
-    /// One plan in the pinned switch: name and price on top, its note under.
-    private func pill(_ id: String, _ title: String, _ note: String) -> some View {
+    /// One plan in the pinned switch: its name, price and note.
+    private func pill(_ id: String, _ price: String, _ note: String) -> some View {
         let selected = choice == id
         return Button { withAnimation(.snappy) { choice = id } } label: {
             VStack(spacing: 1) {
+                Text(Store.name(id)).font(Type.labelMedium).foregroundStyle(selected ? palette.ink : palette.dim).lineLimit(1)
                 // Long local prices (UZS 46,900.00) shrink to fit one line.
-                Text(title).font(Type.text(14, selected ? .bold : .medium)).lineLimit(1).minimumScaleFactor(0.6)
+                Text(price).font(Type.text(16, selected ? .bold : .medium)).lineLimit(1).minimumScaleFactor(0.6)
                 Text(note).font(Type.labelSmall).foregroundStyle(palette.dim).lineLimit(1)
             }
             .foregroundStyle(palette.ink)

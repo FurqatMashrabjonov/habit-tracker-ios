@@ -6,8 +6,8 @@ import HabitData
 
 /// HabitDots Pro: unlimited habits, evening check-in and sync. Free covers
 /// everything else for good. Sold through RevenueCat on top of the App Store: `pro_yearly`
-/// (subscription with a free trial) or `pro_lifetime` (one-time), the same product ids as on Google
-/// Play. One entitlement, `pro`, shared with the Android app: the RevenueCat user is the Firebase
+/// (subscription with a free trial), `pro_monthly` (subscription) or `pro_lifetime` (one-time), the
+/// same product ids as on Google Play. One entitlement, `pro`, shared with the Android app: the RevenueCat user is the Firebase
 /// account, so Pro bought on either phone unlocks both once signed in.
 @MainActor
 @Observable
@@ -15,6 +15,7 @@ final class Store {
     static let shared = Store()
     init() {}
     static let yearly = "pro_yearly"
+    static let monthly = "pro_monthly"
     static let lifetime = "pro_lifetime"
     static let freeHabits = 4
     private static let entitlement = "pro"
@@ -27,13 +28,14 @@ final class Store {
     private static let apiKey = "appl_MLzsPhcPtuDTWqNIQLPWSHUzljE"
     #endif
 
-    /// Which plan is owned: `yearly`, `lifetime` or nil. Starts from the last known state, so an
+    /// Which plan is owned: `yearly`, `monthly`, `lifetime` or nil. Starts from the last known state, so an
     /// offline start doesn't lock a paying user out.
     private(set) var plan: String? = UserDefaults.standard.string(forKey: "plan")
     /// What RevenueCat says about the owned plan, for the Pro page; nil until it answers.
     private(set) var membership: Membership?
     /// The current offering's packages by product id, once RevenueCat answers.
     private(set) var products: [String: Package] = [:]
+    private var trialUsed = false
     /// Debug builds can pretend to own Pro, to try both sides (Settings).
     var pretend = UserDefaults.standard.bool(forKey: "pretendPro") {
         didSet { UserDefaults.standard.set(pretend, forKey: "pretendPro"); publish() }
@@ -77,8 +79,12 @@ final class Store {
         if let offering = try? await Purchases.shared.offerings().current {
             products = Dictionary(offering.availablePackages.compactMap { p in
                 let id = p.storeProduct.productIdentifier
-                return id == Self.yearly || id == Self.lifetime ? (id, p) : nil
+                return [Self.yearly, Self.monthly, Self.lifetime].contains(id) ? (id, p) : nil
             }, uniquingKeysWith: { a, _ in a })
+            // Apple gives one trial per person: someone who had theirs must not be promised another.
+            if let yearly = products[Self.yearly]?.storeProduct {
+                trialUsed = await Purchases.shared.checkTrialOrIntroDiscountEligibility(product: yearly) == .ineligible
+            }
         }
     }
 
@@ -90,12 +96,20 @@ final class Store {
 
     private func own(_ info: CustomerInfo) {
         guard let pro = info.entitlements[Self.entitlement], pro.isActive else { membership = nil; return set(nil) }
-        let lifetime = pro.productIdentifier == Self.lifetime
+        let plan = Self.plan(of: pro.productIdentifier), lifetime = plan == Self.lifetime
         membership = Membership(since: pro.originalPurchaseDate, ends: lifetime ? nil : pro.expirationDate, renews: pro.willRenew,
                                 trial: pro.periodType == .trial, billingIssue: pro.billingIssueDetectedAt != nil, play: pro.store == .playStore,
-                                yearlyToo: lifetime && info.activeSubscriptions.contains { $0.hasPrefix(Self.yearly) })
-        set(lifetime ? Self.lifetime : Self.yearly)
+                                subscribedToo: lifetime && !info.activeSubscriptions.isEmpty)
+        set(plan)
     }
+
+    /// The plan behind a store's product id (Google Play adds the base plan: "pro_monthly:monthly").
+    static func plan(of product: String) -> String {
+        [lifetime, monthly].first { product.hasPrefix($0) } ?? yearly
+    }
+
+    /// A plan's name on screen.
+    static func name(_ plan: String) -> String { plan == lifetime ? "Lifetime" : plan == monthly ? "Monthly" : "Yearly" }
 
     private func set(_ owned: String?) {
         plan = owned
@@ -113,8 +127,8 @@ final class Store {
         var billingIssue: Bool
         /// Bought on Google Play (the same account on Android): managed there, not in the App Store.
         var play: Bool
-        /// Lifetime was bought while a yearly plan is still running: it has to be cancelled by hand.
-        var yearlyToo = false
+        /// Lifetime was bought while a subscription is still running: it has to be cancelled by hand.
+        var subscribedToo = false
 
         /// "Free trial ends 29 Dec 2026", "Renews 22 Dec 2027", "Ends 22 Dec 2027", or nil for Lifetime.
         var status: String? {
@@ -155,12 +169,12 @@ final class Store {
 
     func price(_ id: String) -> String? { products[id]?.storeProduct.localizedPriceString }
 
-    /// The yearly price spread over twelve months, in the store's currency ("$0.67").
+    /// The yearly price spread over twelve months, in the store's currency ("$0.83").
     var monthlyOfYearly: String? { products[Self.yearly]?.storeProduct.localizedPricePerMonth }
 
-    /// Free trial length in days on the yearly plan, if offered.
+    /// Free trial length in days on the yearly plan, if offered and not used up.
     var trialDays: Int? {
-        guard let offer = products[Self.yearly]?.storeProduct.introductoryDiscount, offer.paymentMode == .freeTrial else { return nil }
+        guard !trialUsed, let offer = products[Self.yearly]?.storeProduct.introductoryDiscount, offer.paymentMode == .freeTrial else { return nil }
         let p = offer.subscriptionPeriod
         switch p.unit {
         case .day: return p.value
