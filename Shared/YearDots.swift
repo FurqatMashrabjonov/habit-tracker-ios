@@ -42,15 +42,39 @@ struct YearDots: Hashable {
         return YearDots(today: today, levels: levels, doneToday: trackers.filter { $0.isDone(todays[$0.id ?? -1] ?? 0) }.count, habits: trackers.count)
     }
 
-    /// A made-up year that looks lived in (most days done, a few missed), for previews.
+    /// The mean of each calendar week's past days (nil: none yet), Monday first, and today's week.
+    var weeks: (levels: [Double?], now: Int) {
+        let lead = Day(today.year, 1, 1).weekday - 1
+        let byWeek = Dictionary(grouping: levels.indices, by: { (lead + $0) / 7 })
+        let means: [Double?] = (0..<(lead + days + 6) / 7).map { w in
+            let past = (byWeek[w] ?? []).compactMap { levels[$0] }
+            return past.isEmpty ? nil : past.reduce(0, +) / Double(past.count)
+        }
+        return (means, (lead + dayOfYear - 1) / 7)
+    }
+
+    /// The year with no habits read; `yearOnly` needs none.
+    static func blank(today: Day, yearOnly: Bool) -> YearDots {
+        let first = Day(today.year, 1, 1)
+        return YearDots(today: today, levels: (0..<Day(today.year + 1, 1, 1) - first).map { yearOnly && first + $0 <= today ? 1 : nil }, doneToday: 0, habits: 0)
+    }
+
+    /// A made-up year that looks lived in, for previews: patchy in January, steadier every month.
     static func sample(today: Day = .today) -> YearDots {
         let first = Day(today.year, 1, 1)
         let length = Day(today.year + 1, 1, 1) - first
         let doy = today - first
+        var seed: UInt64 = 7
         let levels: [Double?] = (0..<length).map { n in
-            if n > doy { return nil }
-            switch Int((UInt64(n + 12) &* 2654435761) % 100) { case 0..<15: return 0; case 15..<40: return 0.67; default: return 1 }
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            if n >= doy { return n == doy ? 2.0 / 3 : nil } // today: 2 of 3, as the words say
+            let roll = Double(seed >> 11) / Double(1 << 53), slack = 1 - Double(n) / Double(length)
+            return roll < 0.22 * slack * slack ? 0 : roll < 0.03 + 0.45 * slack * slack ? 2.0 / 3 : 1
         }
         return YearDots(today: today, levels: levels, doneToday: 2, habits: 3)
     }
+
+    /// The widget gallery's year. Not the person's own: a new user's would be empty, and every December's
+    /// nearly full; in August the done, the missed and the coming days all show.
+    static var showcase: YearDots { sample(today: Day(Day.today.year, 8, 19)) }
 }

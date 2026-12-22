@@ -49,6 +49,7 @@ struct HabitDotsApp: App {
             ZStack {
                 TodayView()
                 #if DEBUG
+                if let i = CommandLine.arguments.firstIndex(of: "-yearWidgets") { YearGallery(CommandLine.arguments.dropFirst(i + 1)).zIndex(2) }
                 if let i = CommandLine.arguments.firstIndex(of: "-widgets") {
                     WidgetGallery(look: CommandLine.arguments.dropFirst(i + 1).first.flatMap(WidgetLook.init(rawValue:)) ?? .auto).zIndex(2)
                 }
