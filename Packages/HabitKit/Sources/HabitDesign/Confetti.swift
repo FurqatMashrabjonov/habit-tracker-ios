@@ -93,34 +93,3 @@ extension GraphicsContext {
         }
     }
 }
-
-/// Circular progress ring. Completed (>= 1) becomes a solid disc when `solidWhenDone`.
-public struct ProgressRing<Content: View>: View {
-    public let progress: Double
-    public var size: CGFloat = 36
-    public var stroke: CGFloat = 3
-    public var solidWhenDone = false
-    @ViewBuilder public let content: (Bool) -> Content
-    @Environment(\.palette) private var palette
-
-    public init(progress: Double, size: CGFloat = 36, stroke: CGFloat = 3, solidWhenDone: Bool = false, @ViewBuilder content: @escaping (Bool) -> Content) {
-        self.progress = progress; self.size = size; self.stroke = stroke; self.solidWhenDone = solidWhenDone; self.content = content
-    }
-
-    public var body: some View {
-        let solid = solidWhenDone && progress >= 1
-        ZStack {
-            if solid {
-                Circle().fill(palette.ink)
-            } else {
-                Circle().stroke(palette.tint, lineWidth: stroke)
-                Circle().trim(from: 0, to: min(max(progress, 0), 1))
-                    .stroke(palette.ink, style: StrokeStyle(lineWidth: stroke, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .animation(.default, value: progress)
-            }
-            content(solid)
-        }
-        .frame(width: size, height: size)
-    }
-}

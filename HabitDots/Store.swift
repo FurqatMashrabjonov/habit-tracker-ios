@@ -130,12 +130,6 @@ final class Store {
     /// The yearly price spread over twelve months, in the store's currency ("$0.67").
     var monthlyOfYearly: String? { products[Self.yearly]?.storeProduct.localizedPricePerMonth }
 
-    /// How many years of the yearly plan the lifetime price equals; the paywall's anchor.
-    var lifetimeInYears: Double? {
-        guard let y = products[Self.yearly]?.storeProduct.price, let l = products[Self.lifetime]?.storeProduct.price, y > 0 else { return nil }
-        return NSDecimalNumber(decimal: l / y).doubleValue
-    }
-
     /// Free trial length in days on the yearly plan, if offered.
     var trialDays: Int? {
         guard let offer = products[Self.yearly]?.storeProduct.introductoryDiscount, offer.paymentMode == .freeTrial else { return nil }

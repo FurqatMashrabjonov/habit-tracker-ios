@@ -98,7 +98,6 @@ private struct ShareCard: View {
     let streak: Int
     @Environment(\.palette) private var palette
     var body: some View {
-        let rule = tracker.rule
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
                 HabitIconTile(icon: tracker.icon, size: 40)

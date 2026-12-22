@@ -37,7 +37,6 @@ import HabitData
     @Test func pricesWaitForTheStore() {
         let store = Store()
         #expect(store.price(Store.yearly) == nil)
-        #expect(store.lifetimeInYears == nil)
         #expect(store.trialDays == nil)
     }
 }

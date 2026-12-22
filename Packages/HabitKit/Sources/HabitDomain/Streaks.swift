@@ -51,6 +51,3 @@ public func mustNotMissToday(_ done: Set<Day>, today: Day, since: Day, skip: Ski
     // Only while there is a streak to save: after two misses it's already gone.
     return day >= since && !done.contains(day) && currentStreak(done, today: today, skip: skip) > 0
 }
-
-/// Streak lengths that earn a badge.
-public let milestones = [1, 7, 14, 30, 50, 100, 200, 365]

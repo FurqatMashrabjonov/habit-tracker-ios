@@ -2,7 +2,7 @@ import Foundation
 import GRDB
 import HabitDomain
 
-/// The database and every write to it, like the Android app's DAOs. Reads happen through `reader`
+/// The database and every write to it, like the Android app's DAOs. Reads happen through `db.read`
 /// (one-off) or `observe` (live). The app and the widget open the same file in the App Group.
 public final class HabitStore: Sendable {
     public let db: DatabasePool
@@ -19,8 +19,6 @@ public final class HabitStore: Sendable {
         db = try DatabasePool(path: file, configuration: config)
         try Schema.migrator.migrate(db)
     }
-
-    public var reader: DatabaseReader { db }
 
     /// Re-runs `fetch` whenever this process changes a table it read. Writes from the widget's process
     /// aren't seen: `AppModel.observe` starts over when the app comes back.
@@ -53,7 +51,7 @@ public final class HabitStore: Sendable {
                 try db.execute(sql: "UPDATE entry SET value = ?, updatedAt = ? WHERE trackerId = ? AND value >= ?",
                                arguments: [row.target, row.updatedAt, id, old])
             }
-            var r = row; return try r.saved(db)
+            return try row.saved(db)
         }
     }
 
@@ -115,12 +113,9 @@ public final class HabitStore: Sendable {
     /// The widget's one write, in the same transaction shape as the app's.
     public static func quick(in db: Database, _ tracker: Tracker, id: Int64, on date: Day) throws {
         let v = max(try value(in: db, of: id, on: date), 0) // a rest day counts as 0
-        switch tracker.type {
-        case .boolean: try put(Entry(trackerId: id, date: date, value: tracker.isDone(v) ? 0 : v + 1), in: db)
         // A done counter clears like a check: past the target the card only shows "8/8", so more taps were invisible.
-        case .count: try put(Entry(trackerId: id, date: date, value: tracker.isDone(v) ? 0 : v + 1), in: db)
-        case .duration: try put(Entry(trackerId: id, date: date, value: tracker.isDone(v) ? 0 : v + 5), in: db)
-        }
+        let step = tracker.type == .duration ? 5 : 1
+        try put(Entry(trackerId: id, date: date, value: tracker.isDone(v) ? 0 : v + step), in: db)
     }
 
     /// Marks the day fully done, whatever its type ("Complete yesterday").
@@ -220,7 +215,7 @@ public final class HabitStore: Sendable {
     }
 
     @discardableResult
-    public func save(_ task: Task) async throws -> Task { try await db.write { var t = task; return try t.saved($0) } }
+    public func save(_ task: Task) async throws -> Task { try await db.write { try task.saved($0) } }
 
     public func delete(_ task: Task) async throws { _ = try await db.write { try task.delete($0) } }
 

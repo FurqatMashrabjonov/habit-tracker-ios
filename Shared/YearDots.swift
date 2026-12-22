@@ -16,7 +16,6 @@ struct YearDots: Hashable {
     var days: Int { levels.count }
     /// 1-based, like "293 / 365".
     var dayOfYear: Int { today - Day(today.year, 1, 1) + 1 }
-    var percent: Int { dayOfYear * 100 / days }
 
     /// `habit`: only that habit (the first one when it's gone); `yearOnly`: every past day full, the year itself.
     static func load(_ db: Database, today: Day = .today, habit: Int64? = nil, yearOnly: Bool = false) throws -> YearDots {

@@ -51,7 +51,6 @@ public enum Type {
         // text size (relative to body), as Inter did; `.textCap()` still bounds it.
         .custom(".AppleSystemUIFont", size: size, relativeTo: .body).weight(weight)
     }
-    public static let displaySmall = text(36, .bold)
     public static let headlineMedium = text(28, .bold)
     public static let headlineSmall = text(24, .bold)
     public static let titleLarge = text(22, .bold)
