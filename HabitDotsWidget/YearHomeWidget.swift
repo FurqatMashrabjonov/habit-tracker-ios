@@ -14,32 +14,37 @@ enum YearShowOption: String, AppEnum {
     static let caseDisplayRepresentations: [YearShowOption: DisplayRepresentation] = [.habits: "All habits", .year: "Year only"]
 }
 
-enum YearLookOption: String, AppEnum {
+/// How the year is laid out.
+enum YearTypeOption: String, AppEnum {
     case classic, calendar, number, ring
-    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Look"
-    static let caseDisplayRepresentations: [YearLookOption: DisplayRepresentation] = [
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Type"
+    static let caseDisplayRepresentations: [YearTypeOption: DisplayRepresentation] = [
         .classic: "Classic", .calendar: "Calendar", .number: "Big number", .ring: "Ring",
     ]
 }
 
-enum YearThemeOption: String, AppEnum {
-    case auto, dark, light
-    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Theme"
-    static let caseDisplayRepresentations: [YearThemeOption: DisplayRepresentation] = [.auto: "Auto (light / dark)", .dark: "Dark", .light: "Light"]
+/// What it's made of: the other widgets' looks (WidgetLook), and light or dark whatever the phone is.
+enum YearLookOption: String, AppEnum {
+    case auto, light, dark, eink, paper
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Look"
+    static let caseDisplayRepresentations: [YearLookOption: DisplayRepresentation] = [
+        .auto: "Default (light / dark)", .light: "Light", .dark: "Dark", .eink: "E-ink", .paper: "Paper",
+    ]
 }
 
 struct YearHomeConfig: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "Year in dots"
     @Parameter(title: "Show", default: .habits) var show: YearShowOption
-    @Parameter(title: "Look", default: .classic) var look: YearLookOption
-    @Parameter(title: "Theme", default: .auto) var theme: YearThemeOption
+    @Parameter(title: "Type", default: .classic) var type: YearTypeOption
+    @Parameter(title: "Look", default: .auto) var look: YearLookOption
+    @Parameter(title: "Dots", default: .auto) var dots: DotsOption
     @Parameter(title: "Text below", default: true) var text: Bool
-    // Big number is its words, so only the other looks can drop theirs.
+    // Big number is its words, so only the other types can drop theirs.
     static var parameterSummary: some ParameterSummary {
-        When(\.$look, .equalTo, .number) {
-            Summary { \.$show; \.$look; \.$theme }
+        When(\.$type, .equalTo, .number) {
+            Summary { \.$show; \.$type; \.$look; \.$dots }
         } otherwise: {
-            Summary { \.$show; \.$look; \.$theme; \.$text }
+            Summary { \.$show; \.$type; \.$look; \.$dots; \.$text }
         }
     }
 }
@@ -76,16 +81,33 @@ struct YearHomeWidget: Widget {
     }
 }
 
-/// Android's colours. Tinted / Clear keeps only opacity, so there it's white at fixed strengths.
+/// Android's colours, or E-ink's and Paper's from the other widgets. Tinted / Clear keeps only opacity,
+/// so there it's white at fixed strengths.
 struct YearPalette {
-    let background: Color, ink: Color, empty: Color, future: Color, dim: Color
+    let ink: Color, empty: Color, future: Color, dim: Color
+    /// The look as the other widgets draw it: card, type and grain.
+    let base: WidgetPalette
+    /// The chosen shape; nil keeps the type's own.
+    let dots: DotShape?
 
-    static func resolve(_ theme: YearThemeOption, scheme: ColorScheme, accented: Bool) -> YearPalette {
-        if accented { return YearPalette(background: .clear, ink: .white, empty: .white.opacity(0.32), future: .white.opacity(0.14), dim: .white.opacity(0.7)) }
-        return theme == .dark || (theme == .auto && scheme == .dark)
-            ? YearPalette(background: Color(hex: 0x141414), ink: Color(hex: 0xE8E7E3), empty: Color(hex: 0x3A3A39), future: Color(hex: 0x242423), dim: Color(hex: 0x8D8C88))
-            : YearPalette(background: Color(hex: 0xF7F7F5), ink: Color(hex: 0x262624), empty: Color(hex: 0xCFCECA), future: Color(hex: 0xE8E7E3), dim: Color(hex: 0x6F6E69))
+    static func resolve(_ config: YearHomeConfig, scheme: ColorScheme, accented: Bool) -> YearPalette {
+        let shape = config.dots.shape
+        let look: WidgetLook = switch config.look { case .eink: .eink; case .paper: .paper; default: .auto }
+        let base = WidgetPalette.resolve(look, scheme: scheme, accented: accented)
+        if accented { return YearPalette(ink: .white, empty: .white.opacity(0.36), future: .white.opacity(0.2), dim: .white.opacity(0.7), base: base, dots: shape) }
+        if look != .auto {
+            let mix = { base.background.mix(with: base.text, by: $0) }
+            return YearPalette(ink: base.text, empty: mix(0.27), future: mix(0.11), dim: mix(0.7), base: base, dots: shape)
+        }
+        let dark = config.look == .dark || (config.look == .auto && scheme == .dark)
+        // Android's days to come (242423 on 141414) vanish at widget size, so dark's two greys are a step up.
+        let c: (card: UInt32, ink: UInt32, empty: UInt32, future: UInt32, dim: UInt32) = dark
+            ? (0x141414, 0xE8E7E3, 0x5E5E5C, 0x373736, 0x9B9A97) : (0xF7F7F5, 0x262624, 0xC6C5C0, 0xE2E1DC, 0x6F6E69)
+        let card = WidgetPalette(background: Color(hex: c.card), text: Color(hex: c.ink), dim: Color(hex: c.dim), tile: .clear, tick: .clear, mono: false, dots: .square)
+        return YearPalette(ink: card.text, empty: Color(hex: c.empty), future: Color(hex: c.future), dim: card.dim, base: card, dots: shape)
     }
+
+    func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { base.font(size, weight) }
 
     /// The more of the day's habits done, the closer to ink.
     func fill(_ tone: YearTone) -> Color {
@@ -185,12 +207,15 @@ private struct YearCells: View {
     var round = false
     var body: some View {
         GeometryReader { g in
-            let cells = place(g.size), corner: CGFloat = round ? 0.5 : 0.22
+            let shape = p.dots ?? (round ? .round : .square)
+            // Android's squares are a little sharper than the app's; a pixel fills the gap to the next.
+            let corner = shape == .square ? 0.22 : shape.radius
+            let cells = place(g.size).map { c in c.map { $0.insetBy(dx: $0.width * (1 - shape.grow) / 2, dy: $0.width * (1 - shape.grow) / 2) } }
             let tones = Dictionary(grouping: zip(levels, cells).filter { $0.1 != nil }, by: { YearTone($0.0) })
             ZStack(alignment: .topLeading) {
                 ForEach(YearTone.all, id: \.self) { tone in
-                    let shape = CellsShape(cells: (tones[tone] ?? []).compactMap(\.1), corner: corner).fill(p.fill(tone))
-                    if tone == .done { shape.widgetAccentable() } else { shape }
+                    let fill = CellsShape(cells: (tones[tone] ?? []).compactMap(\.1), corner: corner).fill(p.fill(tone))
+                    if tone == .done { fill.widgetAccentable() } else { fill }
                 }
                 if cells.indices.contains(now), let c = cells[now] {
                     CellsShape(cells: [c.insetBy(dx: -c.width * 0.26, dy: -c.width * 0.26)], corner: corner)
@@ -218,12 +243,12 @@ struct YearHomeView: View {
     private var today: String? { bare || y.habits == 0 ? nil : "\(y.doneToday)/\(y.habits) today" }
     private var count: String { "\(y.dayOfYear) / \(y.days)" }
     /// Also for the debug gallery, which paints the card a real widget gets from the system.
-    static func palette(_ config: YearHomeConfig, scheme: ColorScheme, accented: Bool) -> YearPalette { .resolve(config.theme, scheme: scheme, accented: accented) }
+    static func palette(_ config: YearHomeConfig, scheme: ColorScheme, accented: Bool) -> YearPalette { .resolve(config, scheme: scheme, accented: accented) }
 
     var body: some View {
         let p = Self.palette(entry.config, scheme: scheme, accented: renderingMode == .accented || forceAccented)
         Group {
-            switch entry.config.look {
+            switch entry.config.type {
             case .classic: classic(p)
             case .calendar: calendar(p)
             case .number: number(p)
@@ -234,7 +259,7 @@ struct YearHomeView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Day \(y.dayOfYear) of \(y.days)" + (today.map { ", \($0)" } ?? ""))
-        .containerBackground(for: .widget) { p.background }
+        .containerBackground(for: .widget) { p.base.card }
         .widgetURL(URL(string: "habitdots://habits")!)
     }
 
@@ -261,7 +286,7 @@ struct YearHomeView: View {
         let days = y.days, day = y.today, first = first
         if family == .systemSmall {
             VStack(alignment: .leading, spacing: 10) {
-                Text(day.start.formatted(.dateTime.month(.wide))).font(Type.text(14, .semibold)).lineLimit(1)
+                Text(day.start.formatted(.dateTime.month(.wide))).font(p.font(14, .semibold)).lineLimit(1)
                 YearCells(levels: y.levels, now: now, place: { YearPlace.month(of: day, days: days, in: $0) }, p: p, round: true)
             }
         } else {
@@ -273,7 +298,7 @@ struct YearHomeView: View {
                         YearCells(levels: y.levels, now: now, place: { YearPlace.calendar(first: first, days: days, cols: cols, label: label, in: $0).cells }, p: p, round: true)
                         ForEach(0..<12, id: \.self) { m in
                             // The whole name where a month is wide enough for "September", else "Sep".
-                            Text(Day(day.year, m + 1, 1).start.formatted(.dateTime.month(large ? .wide : .abbreviated))).font(Type.text(large ? 12 : 11, m == day.month - 1 ? .bold : .regular))
+                            Text(Day(day.year, m + 1, 1).start.formatted(.dateTime.month(large ? .wide : .abbreviated))).font(p.font(large ? 12 : 11, m == day.month - 1 ? .bold : .regular))
                                 .foregroundStyle(m == day.month - 1 ? p.ink : p.dim)
                                 .lineLimit(1).minimumScaleFactor(0.7)
                                 .frame(width: at[m].width, height: at[m].height, alignment: .topLeading)
@@ -292,17 +317,17 @@ struct YearHomeView: View {
         let n = bare ? y.dayOfYear : y.levels.filter { ($0 ?? 0) >= 1 }.count
         let unit = bare ? (n == 1 ? "day in" : "days in") : (n == 1 ? "full day" : "full days")
         let big = { (size: CGFloat) in
-            Text("\(n)").font(Type.text(size, .bold)).kerning(-size * 0.04).lineLimit(1).minimumScaleFactor(0.5)
+            Text("\(n)").font(p.font(size, .bold)).kerning(-size * 0.04).lineLimit(1).minimumScaleFactor(0.5)
         }
         let under = VStack(alignment: .leading, spacing: 1) {
-            Text(unit).font(Type.text(13, .semibold))
-            Text("of \(y.days)").font(Type.text(12, .medium)).foregroundStyle(p.dim)
+            Text(unit).font(p.font(13, .semibold))
+            Text("of \(y.days)").font(p.font(12, .medium)).foregroundStyle(p.dim)
         }
         switch family {
         case .systemSmall:
             VStack(alignment: .leading, spacing: 0) {
                 big(60)
-                Text(unit).font(Type.text(13, .medium)).foregroundStyle(p.dim)
+                Text(unit).font(p.font(13, .medium)).foregroundStyle(p.dim)
                 Spacer(minLength: 6)
                 // The last four weeks, or as many days as the year has had.
                 let from = max(now - 27, 0)
@@ -332,8 +357,8 @@ struct YearHomeView: View {
         let first = first, days = y.days
         let middle = { (size: CGFloat) in
             VStack(spacing: 0) {
-                Text("\(y.dayOfYear)").font(Type.text(size, .bold)).monospacedDigit()
-                Text("of \(days)").font(Type.text(12, .medium)).foregroundStyle(p.dim)
+                Text("\(y.dayOfYear)").font(p.font(size, .bold)).monospacedDigit()
+                Text("of \(days)").font(p.font(12, .medium)).foregroundStyle(p.dim)
             }
         }
         if family == .systemLarge {
@@ -347,7 +372,7 @@ struct YearHomeView: View {
                 HStack(spacing: 20) {
                     circle
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("This week").font(Type.text(15, .semibold))
+                        Text("This week").font(p.font(15, .semibold))
                         YearCells(levels: thisWeek, now: y.today.weekday - 1, place: { box in
                             let s = box.width / 7
                             return (0..<7).map { CGRect(x: CGFloat($0) * s + s * 0.11, y: s * 0.11, width: s * 0.78, height: s * 0.78) }

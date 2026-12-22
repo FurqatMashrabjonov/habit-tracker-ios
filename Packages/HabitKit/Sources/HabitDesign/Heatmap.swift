@@ -10,8 +10,8 @@ import HabitDomain
 /// How a day's cell is drawn: rounded square (the app's own), circle, or a pixel that touches its neighbours.
 public enum DotShape: String, CaseIterable, Sendable {
     case square, round, pixel
-    var radius: CGFloat { switch self { case .square: 0.34; case .round: 0.5; case .pixel: 0.04 } }
-    var grow: CGFloat { self == .pixel ? 1.12 : 1 }
+    public var radius: CGFloat { switch self { case .square: 0.34; case .round: 0.5; case .pixel: 0.04 } }
+    public var grow: CGFloat { self == .pixel ? 1.12 : 1 }
 }
 
 let emptyAlpha = 0.16

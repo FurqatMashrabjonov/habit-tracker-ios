@@ -98,7 +98,7 @@ private struct GalleryBackground: View {
     }
 }
 
-/// Debug only (`-yearWidgets <look> <habits|year> <dark|light|auto> <yyyy-m-d> [accented|empty|notext]`): the home
+/// Debug only (`-yearWidgets <type> <habits|year> <look> <yyyy-m-d> [square|round|pixel|accented|empty|notext]`): the home
 /// screen Year in dots in its three sizes, on a made-up year.
 struct YearGallery: View {
     private let config = YearHomeConfig()
@@ -108,9 +108,10 @@ struct YearGallery: View {
 
     init(_ args: ArraySlice<String>) {
         let a = Array(args)
-        config.look = a.first.flatMap(YearLookOption.init) ?? .classic
+        config.type = a.first.flatMap(YearTypeOption.init) ?? .classic
         config.show = a.dropFirst().first.flatMap(YearShowOption.init) ?? .habits
-        config.theme = a.dropFirst(2).first.flatMap(YearThemeOption.init) ?? .dark
+        config.look = a.dropFirst(2).first.flatMap(YearLookOption.init) ?? .auto
+        config.dots = a.dropFirst(4).compactMap(DotsOption.init).first ?? .auto
         let d = a.dropFirst(3).first.map { $0.split(separator: "-").compactMap { Int($0) } } ?? []
         let day = d.count == 3 ? Day(d[0], d[1], d[2]) : .today
         config.text = !a.contains("notext")
@@ -131,7 +132,7 @@ struct YearGallery: View {
     private func tile(_ w: CGFloat, _ h: CGFloat, _ size: WidgetFamily) -> some View {
         YearHomeView(entry: YearHomeEntry(date: Date(), year: year, config: config), size: size, forceAccented: accented)
             .padding(16).frame(width: w, height: h)
-            .background(accented ? Color.white.opacity(0.14) : YearHomeView.palette(config, scheme: scheme, accented: false).background)
+            .background { if accented { Color.white.opacity(0.14) } else { YearHomeView.palette(config, scheme: scheme, accented: false).base.card } }
             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 }
