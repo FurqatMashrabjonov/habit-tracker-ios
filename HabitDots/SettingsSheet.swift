@@ -574,7 +574,6 @@ struct ProPage: View {
     @Environment(\.palette) private var palette
     @State private var store = Store.shared
     @State private var manage = false
-    @State private var message: String?
 
     var body: some View {
         // Debug "Pretend Pro" has no purchase behind it: show a sample trial so the page can be seen.
@@ -609,26 +608,25 @@ struct ProPage: View {
                 Row(label: "Evening check-in", icon: "ui-bell", chevron: false) {}
                 Row(label: "Sync between phones", icon: "ui-cloud", chevron: false) {}
             }
-            Spacer().frame(height: 12)
-            RowGroup {
-                if m?.play == true {
-                    Row(label: "Manage on Google Play", icon: "ui-gear-six") {
-                        UIApplication.shared.open(URL(string: "https://play.google.com/store/account/subscriptions")!)
+            // Lifetime has nothing to manage, unless a yearly plan still runs beside it.
+            if let m, !lifetime || m.yearlyToo {
+                Spacer().frame(height: 12)
+                if m.play {
+                    RowGroup {
+                        Row(label: "Manage on Google Play", icon: "ui-gear-six") {
+                            UIApplication.shared.open(URL(string: "https://play.google.com/store/account/subscriptions")!)
+                        }
                     }
-                } else if let m, !lifetime || m.yearlyToo {
-                    Row(label: "Manage subscription", icon: "ui-gear-six") { manage = true }
-                }
-                Row(label: "Restore purchase", chevron: false) {
-                    _Concurrency.Task { message = await store.restore() ? "Pro restored" : "No purchase found for this Apple Account" }
+                    FootNote("Bought on Android with this account, so it's changed or cancelled on Google Play.")
+                } else {
+                    RowGroup { Row(label: "Manage subscription", icon: "ui-gear-six") { manage = true } }
                 }
             }
-            if m?.play == true { FootNote("Bought on Android with this account, so it's changed or cancelled on Google Play.") }
         }
         .navigationTitle("HabitDots Pro")
         // Apple's own sheet: change, cancel or resubscribe without leaving the app.
         .manageSubscriptionsSheet(isPresented: $manage)
         .onChange(of: manage) { _, open in if !open { _Concurrency.Task { await store.refresh() } } }
         .task { await store.refresh() }
-        .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) { Button("OK") {} }
     }
 }
