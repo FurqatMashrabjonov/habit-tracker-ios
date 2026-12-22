@@ -94,12 +94,6 @@ public struct FitHeatmap: View, Animatable {
         return (weeks, width / (CGFloat(weeks) * 1.2 - 0.2))
     }
 
-    /// Where today's cell sits in a wall `width` wide, for the dot that lands on it.
-    public static func todayRect(width: CGFloat, today: Day, targetCell: CGFloat, labels: Bool) -> CGRect {
-        let (weeks, cell) = geometry(width: width, target: targetCell)
-        return CGRect(x: CGFloat(weeks - 1) * cell * 1.2, y: CGFloat(today.weekday - 1) * cell * 1.2 + (labels ? 14 : 0), width: cell, height: cell)
-    }
-
     public var body: some View {
         let top = top
         HeightFromWidth(height: { Self.geometry(width: $0, target: targetCell).cell * 8.2 + top }) {
@@ -179,10 +173,6 @@ public struct WeekStrip: View, Animatable {
         set { if todayValue != nil { todayValue = newValue } }
     }
     private var ratio: CGFloat { 7 * 1.2 - 0.2 }
-    public static func todayRect(width: CGFloat) -> CGRect {
-        let cell = width / (7 * 1.2 - 0.2)
-        return CGRect(x: 6 * cell * 1.2, y: 0, width: cell, height: cell)
-    }
     public var body: some View {
         HeightFromWidth(height: { w in w / (7 * 1.2 - 0.2) + (labels ? 16 : 0) }) {
             Canvas { ctx, size in

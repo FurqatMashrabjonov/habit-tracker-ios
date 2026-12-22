@@ -96,8 +96,6 @@ public struct CheckButton: View {
     public let count: Int
     public let target: Int
     public let size: CGFloat
-    /// The done haptic and click are played by the caller, when its dot lands; the tap itself is only a light press.
-    public let lands: Bool
     public let onTap: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.palette) private var palette
@@ -108,8 +106,8 @@ public struct CheckButton: View {
     @State private var taps = 0
     @State private var slosh = 0.0
 
-    public init(done: Bool, count: Int = 0, target: Int = 1, size: CGFloat = 44, lands: Bool = false, onTap: @escaping () -> Void) {
-        self.done = done; self.count = count; self.target = target; self.size = size; self.lands = lands; self.onTap = onTap
+    public init(done: Bool, count: Int = 0, target: Int = 1, size: CGFloat = 44, onTap: @escaping () -> Void) {
+        self.done = done; self.count = count; self.target = target; self.size = size; self.onTap = onTap
         _t = State(initialValue: done ? 1 : 0)
         _partial = State(initialValue: done ? 0 : Double(count) / Double(max(target, 1)))
     }
@@ -150,7 +148,6 @@ public struct CheckButton: View {
         taps += 1
         if done { Haptics.undo() }
         else if count + 1 < target { Haptics.step(Double(count + 1) / Double(target)) }
-        else if lands { Haptics.undo() } // a light press now; the landing plays done()
         else { Haptics.done() }
         onTap()
     }

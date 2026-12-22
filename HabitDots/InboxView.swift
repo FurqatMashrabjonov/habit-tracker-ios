@@ -196,7 +196,12 @@ struct TaskRow: View {
     let onOpen: () -> Void
     @Environment(AppModel.self) private var app
     @Environment(\.palette) private var palette
+    /// None for the row in flight: it is drawn in a window of its own, which inherits nothing.
+    @Environment(Confetti.self) private var confetti: Confetti?
     @State private var completing = false
+    /// Where the check is, for the burst; a plain box, so scrolling redraws nothing.
+    @State private var place = Place()
+    private final class Place { var check = CGRect.zero }
 
     var body: some View {
         let now = Calendar.current.dateComponents([.hour, .minute], from: Date())
@@ -210,8 +215,10 @@ struct TaskRow: View {
             CheckButton(done: completing, size: 28) {
                 guard !completing else { return }
                 completing = true
+                confetti?.fire(at: CGPoint(x: place.check.midX, y: place.check.midY))
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.52) { onComplete() }
             }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { place.check = $0 }
             .accessibilityLabel("Complete \(task.title)")
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {

@@ -47,6 +47,19 @@ import XCTest
         XCTAssert(app.staticTexts["All done today"].waitForNonExistence(timeout: 6))
     }
 
+    func testTaskDone() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-fresh", "-inbox"]
+        app.launch()
+        let checks = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Complete '"))
+        XCTAssert(checks.firstMatch.waitForExistence(timeout: 15))
+        sleep(2)
+        let first = app.buttons[checks.firstMatch.label]
+        first.tap()
+        XCTAssert(first.waitForNonExistence(timeout: 4))
+        sleep(1)
+    }
+
     func testMilestone() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-demo", "-fresh", "-milestone", "100"]

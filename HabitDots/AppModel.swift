@@ -268,7 +268,7 @@ final class AppModel {
         if cheers { d.set(today.epochDay, forKey: "cheeredDay") }
         if shows { d.set(mark, forKey: "milestoneShown") }
         _Concurrency.Task {
-            try? await _Concurrency.Task.sleep(for: .seconds(Hop.landing + 0.2)) // the dot lands first
+            try? await _Concurrency.Task.sleep(for: .seconds(0.6)) // the check and its burst first
             if cheers { cheer += 1; Haptics.cheer() }
             guard shows else { return }
             if cheers { try? await _Concurrency.Task.sleep(for: .seconds(1.2)) }
