@@ -66,6 +66,7 @@ targets:
       path: HabitDots/Info.plist
       properties:
         CFBundleDisplayName: HabitDots
+        NSPhotoLibraryAddUsageDescription: Saves the picture of your year to Photos when you choose Save Image.
         NSAlarmKitUsageDescription: Loud reminders ring like an alarm so you don't miss the habits you marked as important.
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)

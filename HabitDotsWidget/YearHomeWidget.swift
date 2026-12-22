@@ -90,16 +90,15 @@ struct YearPalette {
     /// The chosen shape; nil keeps the type's own.
     let dots: DotShape?
 
-    static func resolve(_ config: YearHomeConfig, scheme: ColorScheme, accented: Bool) -> YearPalette {
-        let shape = config.dots.shape
-        let look: WidgetLook = switch config.look { case .eink: .eink; case .paper: .paper; default: .auto }
+    static func resolve(_ option: YearLookOption, dots shape: DotShape?, scheme: ColorScheme, accented: Bool) -> YearPalette {
+        let look: WidgetLook = switch option { case .eink: .eink; case .paper: .paper; default: .auto }
         let base = WidgetPalette.resolve(look, scheme: scheme, accented: accented)
         if accented { return YearPalette(ink: .white, empty: .white.opacity(0.36), future: .white.opacity(0.2), dim: .white.opacity(0.7), base: base, dots: shape) }
         if look != .auto {
             let mix = { base.background.mix(with: base.text, by: $0) }
             return YearPalette(ink: base.text, empty: mix(0.27), future: mix(0.11), dim: mix(0.7), base: base, dots: shape)
         }
-        let dark = config.look == .dark || (config.look == .auto && scheme == .dark)
+        let dark = option == .dark || (option == .auto && scheme == .dark)
         // Android's days to come (242423 on 141414) vanish at widget size, so dark's two greys are a step up.
         let c: (card: UInt32, ink: UInt32, empty: UInt32, future: UInt32, dim: UInt32) = dark
             ? (0x141414, 0xE8E7E3, 0x5E5E5C, 0x373736, 0x9B9A97) : (0xF7F7F5, 0x262624, 0xC6C5C0, 0xE2E1DC, 0x6F6E69)
@@ -149,7 +148,7 @@ enum YearPlace {
     static func calendar(first: Day, days: Int, cols: Int, label: CGFloat, in box: CGSize) -> Months {
         let rows = 12 / cols
         let high = box.height / CGFloat(rows)
-        let s = min(box.width / CGFloat(8 * cols - 1), (high - label) / 6)
+        let s = min(box.width / CGFloat(8 * cols - 1), (high - label) / 6.5) // six weeks and some air before the next name
         let across = cols > 1 ? (box.width - 7 * s) / CGFloat(cols - 1) : 0
         let corner = { (m: Int) in CGPoint(x: CGFloat(m % cols) * across, y: CGFloat(m / cols) * high) }
         let cells: [CGRect?] = (0..<days).map { i in
@@ -158,6 +157,17 @@ enum YearPlace {
             return dot(x: at.x + CGFloat(c % 7) * s, y: at.y + label + CGFloat(c / 7) * s, step: s)
         }
         return Months(cells: cells, labels: (0..<12).map { CGRect(origin: corner($0), size: CGSize(width: 7 * s, height: label)) })
+    }
+
+    /// A row a month, its name in the first `label` points.
+    static func rows(first: Day, days: Int, label: CGFloat, in box: CGSize) -> Months {
+        // Rows no further apart than reads as one block, centred in a tall box.
+        let s = (box.width - label) / 31, high = min(box.height / 12, s * 2.4), top = (box.height - 12 * high) / 2
+        let cells: [CGRect?] = (0..<days).map { i in
+            let day = first + i
+            return dot(x: label + CGFloat(day.day - 1) * s, y: top + (CGFloat(day.month) - 0.5) * high - s / 2, step: s)
+        }
+        return Months(cells: cells, labels: (0..<12).map { CGRect(x: 0, y: top + (CGFloat($0) + 0.5) * high - 7, width: label, height: 14) })
     }
 
     /// Only today's month, as big as the box allows.
@@ -199,9 +209,10 @@ enum YearPlace {
 }
 
 /// Dots at given places, one path a strength, a ring round `now`.
-private struct YearCells: View {
+struct YearCells: View {
     let levels: [Double?]
-    let now: Int
+    /// The day with a ring round it, if any.
+    var now: Int? = nil
     let place: (CGSize) -> [CGRect?]
     let p: YearPalette
     var round = false
@@ -217,9 +228,36 @@ private struct YearCells: View {
                     let fill = CellsShape(cells: (tones[tone] ?? []).compactMap(\.1), corner: corner).fill(p.fill(tone))
                     if tone == .done { fill.widgetAccentable() } else { fill }
                 }
-                if cells.indices.contains(now), let c = cells[now] {
+                if let now, cells.indices.contains(now), let c = cells[now] {
                     CellsShape(cells: [c.insetBy(dx: -c.width * 0.26, dy: -c.width * 0.26)], corner: corner)
                         .stroke(p.ink, lineWidth: max(1, c.width * 0.13))
+                }
+            }
+        }
+    }
+}
+
+/// The year with its months named; `now` also makes this month's name bold.
+struct YearMonths: View {
+    let levels: [Double?]
+    let first: Day
+    var now: Int? = nil
+    let p: YearPalette
+    let font: CGFloat
+    var wide = false
+    let place: (CGSize) -> YearPlace.Months
+    var body: some View {
+        GeometryReader { g in
+            let months = place(g.size), current = now.map { (first + $0).month - 1 }
+            ZStack(alignment: .topLeading) {
+                YearCells(levels: levels, now: now, place: { _ in months.cells }, p: p, round: true)
+                ForEach(0..<12, id: \.self) { m in
+                    let at = months.labels[m]
+                    Text(Day(first.year, m + 1, 1).start.formatted(.dateTime.month(wide ? .wide : .abbreviated)))
+                        .font(p.font(font, m == current ? .bold : .regular)).foregroundStyle(m == current ? p.ink : p.dim)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .frame(width: at.width, height: at.height, alignment: .topLeading)
+                        .offset(x: at.minX + 1, y: at.minY)
                 }
             }
         }
@@ -243,7 +281,7 @@ struct YearHomeView: View {
     private var today: String? { bare || y.habits == 0 ? nil : "\(y.doneToday)/\(y.habits) today" }
     private var count: String { "\(y.dayOfYear) / \(y.days)" }
     /// Also for the debug gallery, which paints the card a real widget gets from the system.
-    static func palette(_ config: YearHomeConfig, scheme: ColorScheme, accented: Bool) -> YearPalette { .resolve(config, scheme: scheme, accented: accented) }
+    static func palette(_ config: YearHomeConfig, scheme: ColorScheme, accented: Bool) -> YearPalette { .resolve(config.look, dots: config.dots.shape, scheme: scheme, accented: accented) }
 
     var body: some View {
         let p = Self.palette(entry.config, scheme: scheme, accented: renderingMode == .accented || forceAccented)
@@ -292,19 +330,9 @@ struct YearHomeView: View {
         } else {
             let large = family == .systemLarge, cols = large ? 4 : 6, label: CGFloat = large ? 17 : 15
             VStack(spacing: 8) {
-                GeometryReader { g in
-                    let at = YearPlace.calendar(first: first, days: days, cols: cols, label: label, in: g.size).labels
-                    ZStack(alignment: .topLeading) {
-                        YearCells(levels: y.levels, now: now, place: { YearPlace.calendar(first: first, days: days, cols: cols, label: label, in: $0).cells }, p: p, round: true)
-                        ForEach(0..<12, id: \.self) { m in
-                            // The whole name where a month is wide enough for "September", else "Sep".
-                            Text(Day(day.year, m + 1, 1).start.formatted(.dateTime.month(large ? .wide : .abbreviated))).font(p.font(large ? 12 : 11, m == day.month - 1 ? .bold : .regular))
-                                .foregroundStyle(m == day.month - 1 ? p.ink : p.dim)
-                                .lineLimit(1).minimumScaleFactor(0.7)
-                                .frame(width: at[m].width, height: at[m].height, alignment: .topLeading)
-                                .offset(x: at[m].minX + 1, y: at[m].minY)
-                        }
-                    }
+                // The whole name where a month is wide enough for "September", else "Sep".
+                YearMonths(levels: y.levels, first: first, now: now, p: p, font: large ? 12 : 11, wide: large) {
+                    YearPlace.calendar(first: first, days: days, cols: cols, label: label, in: $0)
                 }
                 if large && entry.config.text { words([String(day.year), today ?? count], p) }
             }

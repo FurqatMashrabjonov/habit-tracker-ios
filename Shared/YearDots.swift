@@ -14,15 +14,21 @@ struct YearDots: Hashable {
     let habits: Int
 
     var days: Int { levels.count }
+    /// Days with anything done.
+    var shown: Int { levels.count { ($0 ?? 0) > 0 } }
+    /// The year to offer first: all January that's the one just finished, when it has something to show.
+    static func toShare(_ years: [YearDots], today: Day) -> Int {
+        today.month == 1 && years.contains { $0.today.year == today.year - 1 && $0.shown > 0 } ? today.year - 1 : today.year
+    }
     /// 1-based, like "293 / 365".
     var dayOfYear: Int { today - Day(today.year, 1, 1) + 1 }
 
-    /// `habit`: only that habit (the first one when it's gone); `yearOnly`: every past day full, the year itself.
+    /// `habit`: only that habit, archived or not (the first one when it's gone); `yearOnly`: every past day full, the year itself.
     static func load(_ db: Database, today: Day = .today, habit: Int64? = nil, yearOnly: Bool = false) throws -> YearDots {
         let first = Day(today.year, 1, 1)
         let length = Day(today.year + 1, 1, 1) - first
         let active = try HabitStore.trackers(in: db)
-        let trackers = habit.map { id in [active.first { $0.id == id } ?? active.first].compactMap { $0 } } ?? active
+        let trackers = try habit.map { id in [try Tracker.fetchOne(db, key: id) ?? active.first].compactMap { $0 } } ?? active
         let entries = try Entry.filter(Column("date") >= first && Column("date") <= today).fetchAll(db)
         let byDay = Dictionary(grouping: entries, by: \.date)
         let levels: [Double?] = (0..<length).map { n in

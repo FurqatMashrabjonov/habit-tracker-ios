@@ -17,6 +17,7 @@ struct TodayView: View {
     // From a card's long-press menu.
     @State private var editHabit: Tracker?
     @State private var shareHabit: Tracker?
+    @State private var shareYear = false
     @State private var noteHabit: Tracker?
     @State private var deleteHabit: Tracker?
     /// Ids top to bottom while a card is dragged; saved on drop.
@@ -154,7 +155,8 @@ struct TodayView: View {
         .animation(.snappy, value: model.snack?.id)
         .sheet(isPresented: $adding) { EditSheet(existing: nil) }
         .sheet(item: $editHabit) { EditSheet(existing: $0) }
-        .sheet(item: $shareHabit) { ShareHabitSheet(tracker: $0) }
+        .sheet(item: $shareHabit) { ShareYearSheet(tracker: $0) }
+        .sheet(isPresented: $shareYear) { ShareYearSheet(tracker: nil) }
         .sheet(item: $noteHabit) { t in
             NoteSheet(title: "\(t.name) · \(Words.date(model.today))", initial: "") { model.saveNote($0, of: t, on: model.today) }
         }
@@ -171,6 +173,10 @@ struct TodayView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
                 RoundIconButton(icon: "ui-gear-six", label: "Settings") { settings = true }
+                // On the left: three buttons on the right would run into the folded title.
+                if !inbox, model.rows?.isEmpty == false {
+                    RoundIconButton(icon: "ui-share-network", label: "Share your year") { shareYear = true }.transition(.opacity)
+                }
                 Spacer()
                 // How the cards look sits by the list it changes, not three taps away in Settings.
                 if !inbox { CardStyleButton(sample: sorted.first).transition(.opacity) }

@@ -39,4 +39,52 @@ import XCTest
         sleep(1)
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS 'early'")).firstMatch.exists, "still on the home screen")
     }
+
+    /// Share from the home screen and from a habit: the choices change the picture, the system sheet opens.
+    func testShare() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-fresh", "-onboarded", "YES", "-render"]
+        app.launch()
+        let share = app.buttons["Share your year"].firstMatch
+        XCTAssert(share.waitForExistence(timeout: 15))
+        shot("share-home")
+        share.tap()
+        let dots = app.otherElements["layout-dots"]
+        XCTAssert(dots.waitForExistence(timeout: 5))
+        // Swipe to the layout after whichever was kept from before.
+        let order = ["Calendar", "Months", "Classic"], was = dots.value as? String ?? ""
+        let next = order[min((order.firstIndex(of: was) ?? 0) + 1, 2)]
+        if was == "Classic" { app.swipeRight(); app.swipeRight() }
+        XCTAssertFalse(app.segmentedControls.firstMatch.exists, "no habit to pick from the home screen")
+        sleep(1)
+        shot("share-all")
+        app.swipeLeft()
+        sleep(1)
+        XCTAssertEqual(dots.value as? String, was == "Classic" ? "Months" : next, "swiping didn't change the layout")
+        let kept = dots.value as? String
+        for b in ["Paper", "Post", "Square dots"] { app.buttons[b].firstMatch.tap() }
+        sleep(1)
+        shot("share-choices")
+        app.buttons["Close"].firstMatch.tap()
+        app.terminate()
+
+        app.launchArguments = ["-demo", "-fresh", "-onboarded", "YES", "-open", "3", "-share", "-render"]
+        app.launch()
+        XCTAssert(app.buttons["All habits"].waitForExistence(timeout: 15))
+        sleep(1)
+        XCTAssertEqual(app.otherElements["layout-dots"].value as? String, kept, "the last choice wasn't kept")
+        shot("share-habit")
+        for b in ["Dark", "Story", "Round dots"] { app.buttons[b].firstMatch.tap() }
+        app.buttons["share-picture"].tap()
+        XCTAssert(app.otherElements["ActivityListView"].waitForExistence(timeout: 10) || app.navigationBars["UIActivityContentView"].exists)
+        XCTAssert(app.staticTexts["Save Image"].exists || app.cells["Save Image"].exists || app.buttons["Save Image"].exists, "no way to save the picture")
+        shot("share-system")
+    }
+
+    private func shot(_ name: String) {
+        let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        a.name = name
+        a.lifetime = .keepAlways
+        add(a)
+    }
 }

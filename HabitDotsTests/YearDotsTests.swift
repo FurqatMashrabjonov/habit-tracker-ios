@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 import HabitData
 import HabitDomain
@@ -77,5 +78,38 @@ import HabitDomain
     @Test func tonesFollowTheShareDone() {
         #expect(YearTone(nil) == .future && YearTone(0) == .missed && YearTone(1) == .done)
         #expect(YearTone(0.1) == .part(1) && YearTone(0.5) == .part(2) && YearTone(0.95) == .part(3))
+    }
+
+    @Test func anArchivedHabitSharesItsOwnYear() async throws {
+        let s = try HabitStore(path: nil)
+        var old = Tracker(name: "Old", icon: "book-open"), other = Tracker(name: "Other", icon: "book-open")
+        old.archived = true
+        old = try await s.save(old)
+        other = try await s.save(other)
+        try await s.setValue(1, of: old.id!, on: Day(2026, 3, 2))
+        let id = old.id, today = self.today
+        #expect(try await s.db.read { try YearDots.load($0, today: today, habit: id) }.shown == 1)
+    }
+
+    @Test func januaryOffersTheYearJustFinished() {
+        let full = YearDots.sample(today: Day(2026, 12, 31)), new = YearDots.blank(today: Day(2027, 1, 5), yearOnly: false)
+        #expect(YearDots.toShare([full, new], today: Day(2027, 1, 5)) == 2026)
+        #expect(YearDots.toShare([new], today: Day(2027, 1, 5)) == 2027)
+        #expect(YearDots.toShare([full, new], today: Day(2027, 2, 1)) == 2027)
+    }
+
+    /// The pictures come out at the size the apps ask for, and the month rows stay inside.
+    @MainActor @Test func sharedPictures() {
+        for (size, pixels) in [(ShareSize.story, 1920), (.post, 1350)] {
+            for layout in ShareLayout.allCases {
+                let r = ImageRenderer(content: ShareYearCard(year: .sample(), habit: nil, streak: 0, layout: layout, size: size,
+                                                             p: .resolve(.dark, dots: .round, scheme: .dark, accented: false)))
+                r.scale = 3
+                #expect(r.cgImage?.width == 1080 && r.cgImage?.height == pixels)
+            }
+        }
+        let box = CGSize(width: 304, height: 240)
+        let rows = YearPlace.rows(first: Day(2028, 1, 1), days: 366, label: 32, in: box).cells.compactMap { $0 }
+        #expect(rows.count == 366 && rows.allSatisfy { CGRect(origin: .zero, size: box).contains($0) })
     }
 }

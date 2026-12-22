@@ -43,7 +43,7 @@ struct DetailView: View {
                 if let t = model.state?.tracker { app.saveNote(text, of: t, on: d) }
             }
         }
-        .sheet(isPresented: $sharing) { if let t = model.state?.tracker { ShareHabitSheet(tracker: t) } }
+        .sheet(isPresented: $sharing) { if let t = model.state?.tracker { ShareYearSheet(tracker: t) } }
         .sheet(isPresented: $editing) {
             if let t = model.state?.tracker { EditSheet(existing: t, onDeleted: { dismiss() }) }
         }
