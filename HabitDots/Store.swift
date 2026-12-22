@@ -30,6 +30,8 @@ final class Store {
     /// Which plan is owned: `yearly`, `lifetime` or nil. Starts from the last known state, so an
     /// offline start doesn't lock a paying user out.
     private(set) var plan: String? = UserDefaults.standard.string(forKey: "plan")
+    /// What RevenueCat says about the owned plan, for the Pro page; nil until it answers.
+    private(set) var membership: Membership?
     /// The current offering's packages by product id, once RevenueCat answers.
     private(set) var products: [String: Package] = [:]
     /// Debug builds can pretend to own Pro, to try both sides (Settings).
@@ -87,14 +89,40 @@ final class Store {
     }
 
     private func own(_ info: CustomerInfo) {
-        guard let pro = info.entitlements[Self.entitlement], pro.isActive else { return set(nil) }
-        set(pro.productIdentifier == Self.lifetime ? Self.lifetime : Self.yearly)
+        guard let pro = info.entitlements[Self.entitlement], pro.isActive else { membership = nil; return set(nil) }
+        let lifetime = pro.productIdentifier == Self.lifetime
+        membership = Membership(since: pro.originalPurchaseDate, ends: lifetime ? nil : pro.expirationDate, renews: pro.willRenew,
+                                trial: pro.periodType == .trial, billingIssue: pro.billingIssueDetectedAt != nil, play: pro.store == .playStore,
+                                yearlyToo: lifetime && info.activeSubscriptions.contains { $0.hasPrefix(Self.yearly) })
+        set(lifetime ? Self.lifetime : Self.yearly)
     }
 
     private func set(_ owned: String?) {
         plan = owned
         UserDefaults.standard.set(plan, forKey: "plan")
         publish()
+    }
+
+    /// The owned plan as the Pro page shows it.
+    struct Membership: Equatable {
+        var since: Date?
+        /// When the paid or trial period ends; nil for Lifetime.
+        var ends: Date?
+        var renews: Bool
+        var trial: Bool
+        var billingIssue: Bool
+        /// Bought on Google Play (the same account on Android): managed there, not in the App Store.
+        var play: Bool
+        /// Lifetime was bought while a yearly plan is still running: it has to be cancelled by hand.
+        var yearlyToo = false
+
+        /// "Free trial ends 29 Dec 2026", "Renews 22 Dec 2027", "Ends 22 Dec 2027", or nil for Lifetime.
+        var status: String? {
+            guard let ends else { return nil }
+            let day = ends.formatted(date: .abbreviated, time: .omitted)
+            if trial { return "Free trial ends \(day)" }
+            return renews ? "Renews \(day)" : "Ends \(day)"
+        }
     }
 
     enum Outcome { case bought, pending, cancelled, failed }

@@ -1,4 +1,5 @@
 import SwiftUI
+import StoreKit
 import AuthenticationServices
 import UniformTypeIdentifiers
 import HabitData
@@ -26,8 +27,7 @@ struct SettingsSheet: View {
                 // Owned: one quiet row with the plan; the big dark card is for selling only.
                 if store.active {
                     RowGroup {
-                        Row(label: "HabitDots Pro", icon: "ui-sparkle-fill", value: store.plan.map { $0 == Store.lifetime ? "Lifetime" : "Yearly" },
-                            chevron: false, pro: true) {}
+                        NavRow(label: "HabitDots Pro", icon: "ui-sparkle-fill", value: store.plan.map { $0 == Store.lifetime ? "Lifetime" : "Yearly" }, pro: true) { ProPage() }
                     }
                 } else {
                     ProCard { paywall = true }
@@ -565,5 +565,70 @@ struct AppleSignInButton: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { action() }
             .padding(.bottom, 8)
+    }
+}
+
+/// What the owned Pro is: the plan, when it renews or ends, and where to change it. Cancelling and
+/// refunds stay with Apple (or Google Play, when bought on Android).
+struct ProPage: View {
+    @Environment(\.palette) private var palette
+    @State private var store = Store.shared
+    @State private var manage = false
+    @State private var message: String?
+
+    var body: some View {
+        // Debug "Pretend Pro" has no purchase behind it: show a sample trial so the page can be seen.
+        let m = store.membership ?? (Pro.debuggable && store.pretend ? Store.Membership(since: .now, ends: .now.addingTimeInterval(7 * 86400), renews: true, trial: true, billingIssue: false, play: false) : nil)
+        let lifetime = store.plan == Store.lifetime
+        Page {
+            VStack(alignment: .leading, spacing: 4) {
+                Image("Icons/ui-sparkle-fill").resizable().frame(width: 26, height: 26).padding(.bottom, 8)
+                Text("HabitDots Pro").font(Type.headlineSmall)
+                Text(lifetime ? "Lifetime: yours for good" : store.active ? "Yearly" : "Not active")
+                    .font(Type.bodyLarge).foregroundStyle(palette.dim)
+            }
+            .padding(.horizontal, 4).padding(.top, 8).padding(.bottom, 4)
+            if let m {
+                if m.billingIssue {
+                    Text("The last payment didn't go through. Update your payment method to keep Pro.")
+                        .font(Type.bodyMedium).padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(palette.tile, in: RoundedRectangle(cornerRadius: Radius.medium, style: .continuous)).padding(.top, 12)
+                }
+                GroupTitle("Plan")
+                RowGroup {
+                    if let status = m.status { Row(label: status, icon: "ui-calendar-blank", chevron: false) {} }
+                    if !lifetime, !m.play, let price = store.price(Store.yearly) { Row(label: "Price", value: "\(price) a year", chevron: false) {} }
+                    if let since = m.since { Row(label: "Pro since", value: since.formatted(date: .abbreviated, time: .omitted), chevron: false) {} }
+                }
+                if m.trial { FootNote(m.renews ? "Then it renews yearly. Cancel at least a day before the trial ends and you won't be charged." : "It won't renew, so you won't be charged.") }
+                if m.yearlyToo { FootNote("You also have a yearly plan. Lifetime doesn't need it: cancel it below so it doesn't renew.") }
+            }
+            GroupTitle("Included")
+            RowGroup {
+                Row(label: "Unlimited habits", icon: "ui-check", chevron: false) {}
+                Row(label: "Evening check-in", icon: "ui-bell", chevron: false) {}
+                Row(label: "Sync between phones", icon: "ui-cloud", chevron: false) {}
+            }
+            Spacer().frame(height: 12)
+            RowGroup {
+                if m?.play == true {
+                    Row(label: "Manage on Google Play", icon: "ui-gear-six") {
+                        UIApplication.shared.open(URL(string: "https://play.google.com/store/account/subscriptions")!)
+                    }
+                } else if let m, !lifetime || m.yearlyToo {
+                    Row(label: "Manage subscription", icon: "ui-gear-six") { manage = true }
+                }
+                Row(label: "Restore purchase", chevron: false) {
+                    _Concurrency.Task { message = await store.restore() ? "Pro restored" : "No purchase found for this Apple Account" }
+                }
+            }
+            if m?.play == true { FootNote("Bought on Android with this account, so it's changed or cancelled on Google Play.") }
+        }
+        .navigationTitle("HabitDots Pro")
+        // Apple's own sheet: change, cancel or resubscribe without leaving the app.
+        .manageSubscriptionsSheet(isPresented: $manage)
+        .onChange(of: manage) { _, open in if !open { _Concurrency.Task { await store.refresh() } } }
+        .task { await store.refresh() }
+        .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) { Button("OK") {} }
     }
 }

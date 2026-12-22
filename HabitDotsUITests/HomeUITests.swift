@@ -81,6 +81,19 @@ import XCTest
         shot("share-system")
     }
 
+    /// With Pro, its Settings row opens a page with the plan and where to manage it.
+    func testProPage() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-fresh", "-onboarded", "YES", "-settings", "-pretendPro", "YES"]
+        app.launch()
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'HabitDots Pro'")).firstMatch
+        XCTAssert(row.waitForExistence(timeout: 15))
+        row.tap()
+        XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Manage subscription'")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Free trial ends'")).firstMatch.exists)
+        shot("pro-page")
+    }
+
     private func shot(_ name: String) {
         let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         a.name = name

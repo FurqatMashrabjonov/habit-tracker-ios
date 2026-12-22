@@ -113,3 +113,16 @@ import HabitDomain
         #expect(rows.count == 366 && rows.allSatisfy { CGRect(origin: .zero, size: box).contains($0) })
     }
 }
+
+@MainActor struct MembershipTests {
+    @Test func saysWhatHappensNext() {
+        func status(ends: Date? = .now, renews: Bool = true, trial: Bool = false) -> String? {
+            Store.Membership(since: nil, ends: ends, renews: renews, trial: trial, billingIssue: false, play: false).status
+        }
+        #expect(status(ends: nil) == nil)
+        #expect(status()?.hasPrefix("Renews ") == true)
+        #expect(status(renews: false)?.hasPrefix("Ends ") == true)
+        #expect(status(trial: true)?.hasPrefix("Free trial ends ") == true)
+        #expect(status(renews: false, trial: true)?.hasPrefix("Free trial ends ") == true)
+    }
+}
