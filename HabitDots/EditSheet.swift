@@ -357,7 +357,7 @@ struct TimeSheet: View {
                 ), displayedComponents: .hourAndMinute)
                 .datePickerStyle(.wheel)
                 .labelsHidden()
-                if let current = style {
+                if Alarms.available, let current = style { // Loud needs AlarmKit (iOS 26)
                     StylePicker(style: Binding(get: { current }, set: { style = $0 }))
                 }
                 if let onRemove {

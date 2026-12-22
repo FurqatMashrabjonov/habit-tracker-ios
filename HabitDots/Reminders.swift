@@ -58,10 +58,10 @@ enum Reminders {
         let c = UNMutableNotificationContent()
         c.title = p.title
         c.body = p.body
-        c.sound = p.style == .quiet ? nil : .default
+        c.sound = .default
         c.categoryIdentifier = p.isTask ? taskCategory : habitCategory
         c.userInfo = p.info
-        c.interruptionLevel = p.style == .quiet ? .passive : .timeSensitive
+        c.interruptionLevel = .timeSensitive
         let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: p.at)
         return UNNotificationRequest(identifier: p.id, content: c, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))
     }

@@ -2,9 +2,14 @@ import Foundation
 import GRDB
 import HabitDomain
 
-/// How a habit reminds: Quiet lands in Notification Center without a sound, Normal is a banner,
-/// Loud rings like an alarm over the whole screen (AlarmKit, iOS 26) and gets through Silent and Focus.
-public enum ReminderStyle: String, Codable, Sendable, CaseIterable { case quiet, normal, loud }
+/// How a habit reminds: Normal is a banner with a sound, Loud rings like an alarm over the whole screen (AlarmKit, iOS 26) and gets through Silent and Focus.
+public enum ReminderStyle: String, Codable, Sendable, CaseIterable {
+    case normal, loud
+    /// An unknown style reads as Normal (test builds had "quiet"): one bad value must not lose every saved time.
+    public init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .normal
+    }
+}
 
 /// A habit's reminder times beyond the one the shared schema holds (`Tracker.reminder` keeps the first,
 /// so Android, sync and backups still see a reminder) and how they ring.
@@ -28,7 +33,7 @@ public struct ReminderSetup: Codable, Sendable, Equatable {
 
     // A task has one time and no uuid: only its style is kept, under "t:<id>".
     public static func taskStyles(_ d: UserDefaults = Shared.defaults) -> [Int64: ReminderStyle] {
-        Dictionary(uniqueKeysWithValues: all(d).compactMap { k, v in k.hasPrefix("t:") ? Int64(k.dropFirst(2)).map { ($0, v.style) } : nil })
+        Dictionary(uniqueKeysWithValues: all(d).compactMap { k, v in k.hasPrefix("t:") && v.style != .normal ? Int64(k.dropFirst(2)).map { ($0, v.style) } : nil })
     }
     public static func setTask(_ id: Int64, _ style: ReminderStyle, _ d: UserDefaults = Shared.defaults) { set(ReminderSetup(style: style), for: "t:\(id)", d) }
     public static func clearTasks(_ d: UserDefaults = Shared.defaults) {

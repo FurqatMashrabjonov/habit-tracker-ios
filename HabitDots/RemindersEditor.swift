@@ -5,26 +5,22 @@ import HabitDesign
 import HabitDomain
 
 extension ReminderStyle {
-    /// Loud needs AlarmKit (iOS 26).
-    static var offered: [ReminderStyle] { allCases.filter { $0 != .loud || Alarms.available } }
-    var label: String { switch self { case .quiet: "Quiet"; case .normal: "Normal"; case .loud: "Loud" } }
+    var label: String { switch self { case .normal: "Normal"; case .loud: "Loud" } }
     var hint: String {
         switch self {
-        case .quiet: "No sound. Waits in Notification Center."
         case .normal: "A banner with a sound."
         case .loud: "Rings like an alarm until you stop it, even in Silent mode."
         }
     }
 }
 
-/// How a reminder rings, drawn as a dot: hollow for Quiet, solid for Normal, solid with waves for Loud.
+/// How a reminder rings, drawn as a dot: solid for Normal, solid with waves for Loud.
 struct StyleGlyph: View {
     let style: ReminderStyle
     var size: CGFloat = 24
     var body: some View {
         ZStack {
             switch style {
-            case .quiet: Circle().strokeBorder(lineWidth: size * 0.075).frame(width: size * 0.42)
             case .normal: Circle().frame(width: size * 0.42)
             case .loud:
                 Circle().frame(width: size * 0.34)
@@ -37,7 +33,7 @@ struct StyleGlyph: View {
     }
 }
 
-/// Quiet | Normal | Loud on one track, with what the choice does under it. Picking Loud asks for alarms.
+/// Normal | Loud on one track, with what the choice does under it. Picking Loud asks for alarms.
 struct StylePicker: View {
     @Binding var style: ReminderStyle
     @State private var denied = false
@@ -47,7 +43,7 @@ struct StylePicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 0) {
-                ForEach(ReminderStyle.offered, id: \.self) { s in
+                ForEach(ReminderStyle.allCases, id: \.self) { s in
                     let on = s == style
                     Button {
                         withAnimation(.snappy(duration: 0.28)) { style = s }
@@ -186,7 +182,7 @@ struct RemindersEditor: View {
                 }
                 .buttonStyle(Bouncy(scale: 0.98))
             }
-            if !setup.times.isEmpty { StylePicker(style: $setup.style) }
+            if !setup.times.isEmpty, Alarms.available { StylePicker(style: $setup.style) }
         }
         .padding(16)
         .background(palette.tile, in: RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))

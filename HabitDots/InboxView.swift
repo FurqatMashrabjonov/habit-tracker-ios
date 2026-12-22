@@ -316,10 +316,10 @@ struct TaskSheet: View {
                         } else {
                             Button { pickingTime = true } label: { Chip(label: time?.description ?? "Reminder", icon: "ui-bell", active: time != nil) }
                         }
-                        if (typed.time ?? time) != nil {
+                        if Alarms.available, (typed.time ?? time) != nil {
                             Menu {
                                 Picker("Reminder style", selection: $style) {
-                                    ForEach(ReminderStyle.offered, id: \.self) { Text($0.label) }
+                                    ForEach(ReminderStyle.allCases, id: \.self) { Text($0.label) }
                                 }
                             } label: {
                                 HStack(spacing: 6) {

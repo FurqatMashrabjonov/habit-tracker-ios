@@ -191,7 +191,7 @@ final class AppModel {
         }
     }
 
-    /// Quiet and Loud tasks by id (Normal isn't kept): the Inbox marks them.
+    /// Loud tasks by id (Normal isn't kept): the Inbox marks them.
     private(set) var taskStyles = ReminderSetup.taskStyles()
     func save(_ task: Task, style: ReminderStyle) {
         write("save a task", failed: "Couldn't save “\(task.title)”. Please try again.") { [self] in

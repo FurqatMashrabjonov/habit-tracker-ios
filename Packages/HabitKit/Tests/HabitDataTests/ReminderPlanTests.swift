@@ -40,7 +40,7 @@ import HabitDomain
         w.dailyTarget = 3
         w.reminder = ClockTime(8, 0)
         w = try await s.save(w)
-        let setup = ReminderSetup(times: [ClockTime(14, 0), ClockTime(8, 0), ClockTime(20, 0)], style: .quiet)
+        let setup = ReminderSetup(times: [ClockTime(14, 0), ClockTime(8, 0), ClockTime(20, 0)], style: .loud)
         let (today, cal, uuid) = (today, calendar, w.uuid)
         func todays(_ now: Date) async throws -> [ReminderPlan] {
             try await s.db.read { try ReminderPlan.all($0, today: today, now: now, calendar: cal, setups: [uuid: setup]) }
@@ -48,7 +48,7 @@ import HabitDomain
         }
         let early = try await todays(at(today, 7, 0))
         #expect(early.map(\.at) == [at(today, 8, 0), at(today, 14, 0), at(today, 20, 0)])
-        #expect(early.allSatisfy { $0.style == .quiet } && early.first?.body == "0/3")
+        #expect(early.allSatisfy { $0.style == .loud } && early.first?.body == "0/3")
         #expect(Set(early.map(\.id)).count == 3)
         // Done twice by 07:00: only the third time is left today.
         try await s.quick(w, on: today); try await s.quick(w, on: today)
@@ -137,5 +137,14 @@ import HabitDomain
         try await s.quick(run, on: today)
         n = try await nudges()
         #expect(n.map(\.id) == ["n:\(today.epochDay + 1)"])
+    }
+
+    @Test func aStyleThatIsGoneKeepsTheTimes() throws {
+        let d = try #require(UserDefaults(suiteName: "styles-\(UUID().uuidString)"))
+        let setup = ReminderSetup(times: [ClockTime(8, 0), ClockTime(20, 0)], style: .loud)
+        let json = try #require(String(data: JSONEncoder().encode(["a": setup, "t:1": setup]), encoding: .utf8))
+        d.set(Data(json.replacingOccurrences(of: "\"loud\"", with: "\"quiet\"").utf8), forKey: "reminderSetups")
+        #expect(ReminderSetup.get("a", d) == ReminderSetup(times: setup.times, style: .normal))
+        #expect(ReminderSetup.taskStyles(d).isEmpty)
     }
 }
