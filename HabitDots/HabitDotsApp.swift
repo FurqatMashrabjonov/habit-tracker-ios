@@ -18,28 +18,16 @@ struct HabitDotsApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ConfettiHost {
-                ZStack {
-                    TodayView()
-                    #if DEBUG
-                    if let i = CommandLine.arguments.firstIndex(of: "-widgets") {
-                        WidgetGallery(look: CommandLine.arguments.dropFirst(i + 1).first.flatMap(WidgetLook.init(rawValue:)) ?? .auto).zIndex(2)
-                    }
-                    #endif
-                    // First run: over everything, then it fades to the home screen with the picked habits.
-                    if !onboarded {
-                        OnboardingView { withAnimation(.easeOut(duration: 0.32)) { onboarded = true } }
-                            .transition(.opacity)
-                            .zIndex(1)
-                    }
-                }
+            Group {
+                if let model { content(model) } else { NoDatabase { reopen() } }
             }
             .habitTheme(dark: theme.dark)
             .textCap()
-            .environment(model)
-            .task { await model.start() }
             .onChange(of: scenePhase) { _, phase in
-                if phase == .active { model.observe(); Sync.shared.request(after: 0) }
+                if phase == .active {
+                    if let model { model.observe() } else { reopen() } // unlocked since
+                    Sync.shared.request(after: 0)
+                }
                 if phase == .background { Refresh.schedule() }
             }
             .onOpenURL { GIDSignIn.sharedInstance.handle($0) }
@@ -52,6 +40,50 @@ struct HabitDotsApp: App {
             .fullScreenCover(isPresented: $store.paywall) { Paywall().habitTheme(dark: theme.dark) }
         }
         .backgroundTask(.appRefresh(Refresh.id)) { await Refresh.run() }
+    }
+
+    private func reopen() { AppModel.retry(); model = AppModel.shared }
+
+    private func content(_ model: AppModel) -> some View {
+        ConfettiHost {
+            ZStack {
+                TodayView()
+                #if DEBUG
+                if let i = CommandLine.arguments.firstIndex(of: "-widgets") {
+                    WidgetGallery(look: CommandLine.arguments.dropFirst(i + 1).first.flatMap(WidgetLook.init(rawValue:)) ?? .auto).zIndex(2)
+                }
+                #endif
+                // First run: over everything, then it fades to the home screen with the picked habits.
+                if !onboarded {
+                    OnboardingView { withAnimation(.easeOut(duration: 0.32)) { onboarded = true } }
+                        .transition(.opacity)
+                        .zIndex(1)
+                }
+            }
+        }
+        .environment(model)
+        .task { await model.start() }
+    }
+}
+
+/// Shown instead of the app when its database can't be opened. Nothing is deleted or reset here.
+private struct NoDatabase: View {
+    let onRetry: () -> Void
+    @Environment(\.palette) private var palette
+    var body: some View {
+        VStack(spacing: 12) {
+            Text("Can't open your habits").font(Type.titleLarge)
+            Text("Your data is still on this phone. Check that the phone has free space, then try again.")
+                .font(Type.bodyMedium).foregroundStyle(palette.dim)
+            Button(action: onRetry) {
+                Text("Try again").font(Type.titleSmall).foregroundStyle(palette.onInk)
+                    .padding(.horizontal, 28).frame(height: 48).background(palette.ink, in: Capsule())
+            }
+            .buttonStyle(Bouncy(scale: 0.97)).padding(.top, 8)
+        }
+        .multilineTextAlignment(.center).padding(32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(palette.background)
     }
 }
 
@@ -69,7 +101,9 @@ enum Refresh {
 
     @MainActor static func run() async {
         schedule()
-        await Reminders.rebuild(AppModel.shared.store, today: .today)
+        AppModel.retry()
+        guard let store = AppModel.shared?.store else { return }
+        await Reminders.rebuild(store, today: .today)
         try? await Sync.shared.run()
         WidgetCenter.shared.reloadAllTimelines()
     }

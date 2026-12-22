@@ -4,7 +4,7 @@ import HabitData
 import HabitDomain
 import Observation
 
-/// One habit's page, like Android's DetailViewModel: the habit, its days, notes and streaks, live.
+/// One habit's page, like Android's DetailViewModel: the habit, its days, notes and streaks, live. Writes go through `AppModel`.
 struct DetailState: Equatable, Sendable {
     let tracker: Tracker
     let today: Day
@@ -46,31 +46,8 @@ final class DetailModel {
                                currentStreak: currentStreak(done, today: today, skip: skip),
                                bestStreak: bestStreak(done, skip: skip), notes: notes)
         }
-        do { for try await s in observation { state = s } } catch {}
-    }
-
-    func toggle(on day: Day) {
-        guard let t = state?.tracker else { return }
-        _Concurrency.Task { try? await store.quick(t, on: day) }
-    }
-
-    func toggleRest(on day: Day) {
-        let store = store, id = id
-        _Concurrency.Task { try? await store.toggleRest(id, on: day) }
-    }
-
-    /// Blank text deletes the note.
-    func saveNote(_ text: String, on day: Day) {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        _Concurrency.Task {
-            if trimmed.isEmpty { try? await store.deleteNote(of: id, on: day) }
-            else { try? await store.saveNote(Note(trackerId: id, date: day, text: trimmed)) }
-        }
-    }
-
-    func setArchived(_ archived: Bool) {
-        guard var t = state?.tracker else { return }
-        t.archived = archived
-        _Concurrency.Task { [t] in try? await store.save(t) }
+        do { for try await s in observation { state = s } }
+        catch is CancellationError {}
+        catch { Fault.report(error, "read a habit") }
     }
 }

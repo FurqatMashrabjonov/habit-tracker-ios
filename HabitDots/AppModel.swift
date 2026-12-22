@@ -26,7 +26,7 @@ struct HabitRow: Identifiable, Equatable, Sendable {
 @MainActor
 @Observable
 final class AppModel {
-    private(set) var store: HabitStore
+    let store: HabitStore
     private(set) var rows: [HabitRow]? = nil { didSet { remindersChanged(.habits); milestone(after: oldValue) } }
     private(set) var today = Day.today
     private(set) var tasks: [Task] = [] { didSet { remindersChanged(.tasks) } }
@@ -45,8 +45,51 @@ final class AppModel {
 
     nonisolated static var databasePath: String { Shared.databasePath }
 
-    /// The one model, also reached by notification actions.
-    static let shared = AppModel(store: try! HabitStore(path: databasePath))
+    /// The one model, also reached by notification actions. nil while the database can't be opened (the
+    /// phone woke the app before its first unlock, or the storage is full): then nothing may run on an
+    /// empty stand-in, or sync and reminders would act on it.
+    static private(set) var shared: AppModel? = open()
+
+    /// Tries again after a failed open; the data itself is never touched.
+    static func retry() { if shared == nil { shared = open() } }
+
+    private static func open() -> AppModel? {
+        do {
+            #if DEBUG
+            let args = CommandLine.arguments
+            if args.contains("-dbfail"), fails < 2 { fails += 1; throw CocoaError(.fileReadNoPermission) }
+            if args.contains("-fresh") { ReminderSetup.clearTasks(); return AppModel(store: try HabitStore(path: nil)) }
+            #endif
+            return AppModel(store: try HabitStore(path: databasePath))
+        } catch {
+            Fault.report(error, "open the database")
+            return nil
+        }
+    }
+    #if DEBUG
+    /// Test hooks. -dbfail: the opens at launch fail, to see that screen. -fresh: a throwaway database.
+    private static var fails = 0
+    #endif
+
+    /// Every write from a tap: a failure is reported and said, never dropped.
+    private func write(_ doing: StaticString, failed: String = "Couldn't save. Please try again.", _ work: @escaping @MainActor () async throws -> Void) {
+        _Concurrency.Task {
+            do { try await work() } catch {
+                Fault.report(error, doing)
+                snack = Snack(text: failed)
+            }
+        }
+    }
+
+    /// Keeps one live query going into the model.
+    private func follow<T: Sendable>(_ doing: StaticString, _ query: @escaping @Sendable (Database) throws -> T, _ take: @escaping @MainActor (AppModel, T) -> Void) -> _Concurrency.Task<Void, Never> {
+        let store = store
+        return _Concurrency.Task { [weak self] in
+            do { for try await value in store.observe(query) { if let self { take(self, value) } } }
+            catch is CancellationError {}
+            catch { Fault.report(error, doing) }
+        }
+    }
 
     enum Change { case habits, tasks }
     /// What changed since the last refresh: only the widgets that show it are redrawn (as Android 1.2.1).
@@ -81,7 +124,11 @@ final class AppModel {
         await remindSoon()
         #endif
         observe()
-        _Concurrency.Task { try? await Backups.runIfDue(store) }
+        _Concurrency.Task {
+            do { try await Backups.runIfDue(store) } catch { Fault.report(error, "weekly backup") }
+            // Settings promises 30 days.
+            do { try await store.purgeTrash() } catch { Fault.report(error, "empty the trash") }
+        }
         // A new day re-runs the queries with the new date (midnight, time zone change).
         for await _ in NotificationCenter.default.notifications(named: .NSCalendarDayChanged) {
             today = .today
@@ -93,47 +140,37 @@ final class AppModel {
     /// a widget's check is written by another process, which these queries don't see on their own.
     func observe() {
         observers.forEach { $0.cancel() }
-        let store = store, day = today
+        let day = today
         observers = [
-            _Concurrency.Task { [weak self] in
-                do { for try await rows in store.observe({ try Self.load($0, today: day) }) { self?.rows = rows } } catch {}
-            },
-            _Concurrency.Task { [weak self] in
-                do { for try await t in store.observe({ try HabitStore.openTasks(in: $0) }) { self?.tasks = t } } catch {}
-            },
+            follow("read habits", { try Self.load($0, today: day) }) { $0.rows = $1 },
+            follow("read tasks", { try HabitStore.openTasks(in: $0) }) { $0.tasks = $1 },
         ]
         observeDone()
     }
 
     private func observeDone() {
         doneObserver?.cancel()
-        let store = store, limit = doneLimit
-        doneObserver = _Concurrency.Task { [weak self] in
-            let query = store.observe { db in (try HabitStore.doneTasks(in: db, limit: limit), try HabitStore.doneTaskCount(in: db)) }
-            do { for try await (done, count) in query { self?.doneTasks = done; self?.doneCount = count } } catch {}
+        let limit = doneLimit
+        doneObserver = follow("read done tasks", { (try HabitStore.doneTasks(in: $0, limit: limit), try HabitStore.doneTaskCount(in: $0)) }) {
+            ($0.doneTasks, $0.doneCount) = $1
         }
     }
 
     /// The end of the loaded history came into view: load the next page.
     func moreDone() { if doneTasks.count >= doneLimit { doneLimit += Self.donePage } }
 
-    func reopen(_ task: Task) { _Concurrency.Task { try? await store.reopen(task) } }
+    func reopen(_ task: Task) { write("reopen a task") { [store] in try await store.reopen(task) } }
 
     /// Replaces every habit, day and note with a backup file (from this app or the Android one).
-    /// The current data is saved to the automatic backups first, so a wrong pick can be undone.
+    /// The current data is saved to the automatic backups first, so a wrong pick can be undone; if that
+    /// or anything else fails, nothing here has changed.
     func restore(from url: URL) throws {
-        guard HabitStore.isBackup(url) else { throw CocoaError(.fileReadCorruptFile) }
-        try? Backups.save(store, kind: "before-restore")
-        observers.forEach { $0.cancel() }
-        doneObserver?.cancel()
-        try store.db.close()
-        let path = Self.databasePath
-        for suffix in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: path + suffix) }
-        try FileManager.default.copyItem(at: url, to: URL(fileURLWithPath: path))
+        let backup = try HabitStore.openBackup(url) // before the save below: it may prune this very file
+        try Backups.save(store, kind: "before-restore-\(Int(Date().timeIntervalSince1970))")
+        try store.replaceAll(with: backup)
         // Task ids are the old database's; its styles would land on other tasks.
         ReminderSetup.clearTasks()
         taskStyles = [:]
-        store = try HabitStore(path: path)
         Sync.shared.reset() // the restored habits go up to the account on the next sync
         observe()
     }
@@ -165,8 +202,8 @@ final class AppModel {
     /// Quiet and Loud tasks by id (Normal isn't kept): the Inbox marks them.
     private(set) var taskStyles = ReminderSetup.taskStyles()
     func save(_ task: Task, style: ReminderStyle) {
-        _Concurrency.Task {
-            guard let id = (try? await store.save(task))?.id else { return }
+        write("save a task", failed: "Couldn't save “\(task.title)”. Please try again.") { [self] in
+            guard let id = try await store.save(task).id else { return }
             ReminderSetup.setTask(id, style)
             taskStyles = ReminderSetup.taskStyles()
             remindersChanged(.tasks) // a new style alone changes no row
@@ -175,12 +212,13 @@ final class AppModel {
     func delete(_ task: Task) {
         // Its "done · Undo" would save the old copy back: the deleted task would return.
         if snack?.task != nil && snack?.task == task.id { snack = nil }
-        _Concurrency.Task { try? await store.delete(task) }
+        write("delete a task") { [store] in try await store.delete(task) }
     }
     func complete(_ task: Task) {
-        let day = today, store = store
-        _Concurrency.Task { try? await store.complete(task, today: day) }
-        snack = Snack(text: "“\(task.title)” done", task: task.id) { _Concurrency.Task { try? await store.save(task) } }
+        write("complete a task") { [store, today] in try await store.complete(task, today: today) }
+        snack = Snack(text: "“\(task.title)” done", task: task.id) { [self] in
+            write("undo a task") { [store] in try await store.save(task) }
+        }
     }
 
     /// A short message over the bottom of the home screen with Undo, as on Android.
@@ -222,44 +260,42 @@ final class AppModel {
 
     /// Deletes with Undo; Settings › Recently deleted keeps it for 30 days after that.
     func delete(_ t: Tracker) {
-        let store = store
-        _Concurrency.Task {
-            guard let item = try? await store.delete(t) else { return }
-            snack = Snack(text: "“\(t.name)” deleted") { _Concurrency.Task { try? await store.restore(item) } }
+        write("delete a habit") { [self] in
+            guard let item = try await store.delete(t) else { return }
+            snack = Snack(text: "“\(t.name)” deleted") { [self] in write("undo a delete") { [store] in try await store.restore(item) } }
         }
     }
 
-    func archive(_ t: Tracker) {
+    func archive(_ t: Tracker, _ archived: Bool = true) {
         var t = t
-        t.archived = true
-        _Concurrency.Task { [t, store] in _ = try? await store.save(t) }
+        t.archived = archived
+        write("archive a habit") { [t, store] in try await store.save(t) }
     }
 
     /// Blank text removes the note.
     func saveNote(_ text: String, of t: Tracker, on day: Day) {
         guard let id = t.id else { return }
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines), store = store
-        _Concurrency.Task {
-            if trimmed.isEmpty { try? await store.deleteNote(of: id, on: day) }
-            else { try? await store.saveNote(Note(trackerId: id, date: day, text: trimmed)) }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        write("save a note") { [store] in
+            if trimmed.isEmpty { try await store.deleteNote(of: id, on: day) }
+            else { try await store.saveNote(Note(trackerId: id, date: day, text: trimmed)) }
         }
     }
 
     /// A new habit order, top to bottom, after a drag on the home screen.
-    func reorder(_ ids: [Int64]) { let store = store; _Concurrency.Task { try? await store.reorder(ids) } }
+    func reorder(_ ids: [Int64]) { write("reorder habits") { [store] in try await store.reorder(ids) } }
 
     func toggleRest(_ t: Tracker, on day: Day? = nil) {
         guard let id = t.id else { return }
-        let store = store, day = day ?? today
-        _Concurrency.Task { try? await store.toggleRest(id, on: day) }
+        write("toggle a rest day") { [store, today] in try await store.toggleRest(id, on: day ?? today) }
     }
 
     func toggle(_ t: Tracker, on day: Day? = nil) {
-        _Concurrency.Task { try? await store.quick(t, on: day ?? today) }
+        write("check a habit") { [store, today] in try await store.quick(t, on: day ?? today) }
     }
 
     func complete(_ t: Tracker, on day: Day) {
-        _Concurrency.Task { try? await store.complete(t, on: day) }
+        write("complete a day") { [store] in try await store.complete(t, on: day) }
     }
 }
 

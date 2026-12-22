@@ -49,7 +49,7 @@ struct WidgetGallery: View {
         }
         .background(Rectangle().fill(background).ignoresSafeArea())
         .task {
-            let store = AppModel.shared.store
+            guard let store = AppModel.shared?.store else { return }
             habits = (try? await store.db.read { try Snapshot.habits($0, today: Day.today) }) ?? []
             tasks = ((try? await store.db.read { try HabitStore.openTasks(in: $0) }) ?? []).filter { $0.repeat == nil }
             done = (try? await store.db.read { try Snapshot.doneToday($0, today: Day.today) }) ?? []

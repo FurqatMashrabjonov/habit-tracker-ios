@@ -181,4 +181,48 @@ import HabitDomain
         #expect(!FileManager.default.fileExists(atPath: copy.path + "-shm"))
         #expect(!HabitStore.isBackup(dir.appendingPathComponent("missing.db")))
     }
+
+    @Test func aRestoreReplacesEverythingWhileTheAppReads() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("backup.db")
+        let old = try store()
+        try await old.save(Tracker(name: "From the backup", icon: "x"))
+        try old.export(to: file)
+
+        let path = dir.appendingPathComponent("live.db").path
+        let s = try HabitStore(path: path)
+        try await s.save(Tracker(name: "Here now", icon: "x"))
+        let widget = try HabitStore(path: path) // another connection, as the widget's
+        _ = try await widget.trackers()
+        let live = _Concurrency.Task { for try await _ in s.observe({ try Tracker.fetchCount($0) }) {} }
+        defer { live.cancel() }
+
+        let backup = try HabitStore.openBackup(file)
+        try FileManager.default.removeItem(at: file) // pruned by the "before restore" copy
+        try s.replaceAll(with: backup)
+        #expect(try await s.trackers().map(\.name) == ["From the backup"])
+        #expect(try await widget.trackers().map(\.name) == ["From the backup"])
+        try await widget.save(Tracker(name: "After", icon: "x")) // still writable, still WAL
+        #expect(try await s.trackers().count == 2)
+        #expect(try await s.db.read { try String.fetchOne($0, sql: "PRAGMA journal_mode") } == "wal")
+        #expect(try await HabitStore(path: path).trackers().count == 2)
+    }
+
+    @Test func aDamagedBackupIsRefused() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let s = try store()
+        for i in 0..<60 { try await s.save(Tracker(name: "Habit \(i)", icon: "x")) }
+        let file = dir.appendingPathComponent("backup.db")
+        try s.export(to: file)
+        // Cut short, as by a broken download: the header still reads as a HabitDots file.
+        let whole = try Data(contentsOf: file)
+        try whole.prefix(whole.count / 2).write(to: file)
+        #expect(throws: (any Error).self) { try HabitStore.openBackup(file) }
+        try Data("not a database".utf8).write(to: file)
+        #expect(throws: (any Error).self) { try HabitStore.openBackup(file) }
+    }
 }

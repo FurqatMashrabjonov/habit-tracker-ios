@@ -116,7 +116,10 @@ struct SettingsSheet: View {
         var t = t
         t.archived = false
         let store = model.store
-        _Concurrency.Task { _ = try? await store.save(t); await load() }
+        _Concurrency.Task {
+            do { _ = try await store.save(t) } catch { Fault.report(error, "unarchive a habit") }
+            await load()
+        }
     }
 
     private func open(_ url: String) { UIApplication.shared.open(URL(string: url)!) }
@@ -197,8 +200,8 @@ private struct TrashPage: View {
                             // Bringing one back counts against the free limit, like unarchiving.
                             guard Store.shared.canAddHabit(activeHabits: model.rows?.count ?? 0) else { paywall = true; return }
                             _Concurrency.Task {
-                                try? await model.store.restore(item)
-                                restored = item.name
+                                do { try await model.store.restore(item); restored = "Restored “\(item.name)”" }
+                                catch { Fault.report(error, "restore a deleted habit"); restored = "Couldn't restore “\(item.name)”" }
                                 items = (try? await model.store.trash()) ?? []
                             }
                         }
@@ -211,7 +214,7 @@ private struct TrashPage: View {
         .fullScreenCover(isPresented: $paywall) { Paywall() }
         .task { items = (try? await model.store.trash()) ?? [] }
         .overlay(alignment: .bottom) {
-            if let restored { Toast(text: "Restored “\(restored)”").task { try? await _Concurrency.Task.sleep(for: .seconds(2)); self.restored = nil } }
+            if let restored { Toast(text: restored).task { try? await _Concurrency.Task.sleep(for: .seconds(2)); self.restored = nil } }
         }
         .animation(.snappy, value: restored)
     }
@@ -258,7 +261,8 @@ private struct DataPage: View {
         .confirmationDialog("Restore this backup?", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }), titleVisibility: .visible) {
             Button("Restore", role: .destructive) {
                 guard let url = pending else { return }
-                do { try model.restore(from: url); message = "Backup restored"; copies = Backups.list() } catch { message = "Not a valid backup file" }
+                do { try model.restore(from: url); message = "Backup restored"; copies = Backups.list() }
+                catch { Fault.report(error, "restore a backup"); message = "Couldn't restore. Nothing has changed." }
                 pending = nil
             }
         } message: {

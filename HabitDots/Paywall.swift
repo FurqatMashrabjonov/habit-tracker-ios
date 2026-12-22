@@ -153,7 +153,7 @@ private struct YourWall: View {
     private let today = Day.today
 
     private var wall: (name: String, streak: Int, data: [Day: Double]) {
-        if let row = AppModel.shared.rows?.max(by: { $0.streak < $1.streak }), row.streak >= 3 {
+        if let row = AppModel.shared?.rows?.max(by: { $0.streak < $1.streak }), row.streak >= 3 {
             return (row.tracker.name, row.streak, row.progress)
         }
         let done = DemoHabit.doneDays(seed: 7, today: today, streak: 38)

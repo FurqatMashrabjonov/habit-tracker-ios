@@ -72,7 +72,7 @@ final class Sync {
     func manual() async throws {
         // Like SyncTasks: how many of this phone's changes are going up (habits and months of days).
         let since = max(UserDefaults.standard.object(forKey: "syncPushed") as? Int64 ?? 0, 0)
-        let pending = (try? await AppModel.shared.store.outbox(since: since))
+        let pending = (try? await AppModel.shared?.store.outbox(since: since))
             .map { $0.habits.count + $0.deletedHabits.count + $0.months.count } ?? 0
         pullStatus = pending > 0 ? "Syncing \(pending) \(pending == 1 ? "change" : "changes")…" : "Syncing…"
         do {
@@ -89,10 +89,10 @@ final class Sync {
     }
 
     func run() async throws {
-        guard !running, Store.shared.active, available, let uid = Auth.auth().currentUser?.uid else { return }
+        guard !running, Store.shared.active, available, let uid = Auth.auth().currentUser?.uid,
+              let store = AppModel.shared?.store else { return }
         running = true
         defer { running = false }
-        let store = AppModel.shared.store
         let defaults = UserDefaults.standard
         let start = Clock.nowMillis()
         let pushed = defaults.object(forKey: "syncPushed") as? Int64 ?? -1
@@ -183,7 +183,7 @@ final class Sync {
         let result = try await Auth.auth().signIn(with: credential)
         email = Self.label(result.user)
         // Deletes made while signed out stay on this phone; they must not wipe the account's copy.
-        try await AppModel.shared.store.clearTombstones(upTo: .max)
+        try await AppModel.shared?.store.clearTombstones(upTo: .max)
         reset()
         try await run()
     }

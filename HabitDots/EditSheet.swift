@@ -49,6 +49,8 @@ struct EditSheet: View {
     @State private var remind: ReminderSetup
     @State private var confirmDelete = false
     @State private var paywall = false
+    @State private var saving = false
+    @State private var failed = false
     @FocusState private var focus: Field?
     private enum Field { case name, cue }
 
@@ -124,7 +126,7 @@ struct EditSheet: View {
                         .foregroundStyle(canSave ? palette.onInk : palette.dim)
                         .background(canSave ? palette.ink : palette.tileHigh, in: Capsule())
                 }
-                .disabled(!canSave)
+                .disabled(!canSave || saving)
                 .buttonStyle(Bouncy(scale: 0.97))
                 .padding(.horizontal, 16).padding(.bottom, 8)
                 .background(palette.surfaceLow.opacity(0.92))
@@ -152,6 +154,7 @@ struct EditSheet: View {
         .presentationCornerRadius(Radius.sheet)
         .presentationBackground(palette.surfaceLow)
         .fullScreenCover(isPresented: $paywall) { Paywall() }
+        .alert("Couldn't save the habit", isPresented: $failed) { Button("OK") {} } message: { Text("Nothing was lost here. Please try again.") }
     }
 
     private func save() {
@@ -169,9 +172,17 @@ struct EditSheet: View {
         if isNew { row.createdAt = Clock.nowMillis() }
         remind.times.sort()
         row.reminder = remind.times.first
-        ReminderSetup.set(remind, for: row.uuid)
-        _Concurrency.Task { try? await app.store.save(row) }
-        dismiss()
+        saving = true
+        _Concurrency.Task { [row, remind] in
+            do {
+                try await app.store.save(row)
+                ReminderSetup.set(remind, for: row.uuid)
+                dismiss()
+            } catch {
+                Fault.report(error, "save a habit")
+                (saving, failed) = (false, true)
+            }
+        }
     }
 }
 

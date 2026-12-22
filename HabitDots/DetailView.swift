@@ -40,7 +40,7 @@ struct DetailView: View {
         #endif
         .sheet(item: $noteDay) { d in
             NoteSheet(title: "\(model.state?.tracker.name ?? "") · \(Words.date(d))", initial: model.state?.note(on: d) ?? "") { text in
-                model.saveNote(text, on: d)
+                if let t = model.state?.tracker { app.saveNote(text, of: t, on: d) }
             }
         }
         .sheet(isPresented: $sharing) { if let t = model.state?.tracker { ShareHabitSheet(tracker: t) } }
@@ -68,10 +68,10 @@ struct DetailView: View {
                         if t.archived {
                             // Back onto the home screen; past the free limit that's a Pro feature.
                             Button {
-                                if Store.shared.canAddHabit(activeHabits: app.rows?.count ?? 0) || Store.shared.require() { model.setArchived(false); dismiss() }
+                                if Store.shared.canAddHabit(activeHabits: app.rows?.count ?? 0) || Store.shared.require() { app.archive(t, false); dismiss() }
                             } label: { Label("Unarchive", image: "Icons/ui-archive") }
                         } else {
-                            Button { model.setArchived(true); dismiss() } label: { Label("Archive", image: "Icons/ui-archive") }
+                            Button { app.archive(t); dismiss() } label: { Label("Archive", image: "Icons/ui-archive") }
                         }
                         Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", image: "Icons/ui-trash") }
                 } label: { RoundIconLabel(icon: "ui-dots-three", glass: true) }
@@ -84,7 +84,7 @@ struct DetailView: View {
                     Text(Words.schedule(t.rule) ?? "Every day").font(Type.labelMedium).foregroundStyle(palette.dim)
                 }
                 Spacer(minLength: 0)
-                CheckButton(done: s.isDone(s.today), count: s.value(on: s.today), target: t.target, size: 40) { model.toggle(on: s.today) }
+                CheckButton(done: s.isDone(s.today), count: s.value(on: s.today), target: t.target, size: 40) { app.toggle(t, on: s.today) }
                     .accessibilityLabel("Today")
             }
             .padding(.top, 4)
@@ -104,7 +104,7 @@ struct DetailView: View {
             SectionCard {
                 MonthCalendar(s: s, selected: $day)
                 Divider().overlay(palette.hairline).padding(.vertical, 12)
-                DayPanel(s: s, day: day, onToggle: { model.toggle(on: day) }, onNote: { noteDay = day }, onRest: { model.toggleRest(on: day) })
+                DayPanel(s: s, day: day, onToggle: { app.toggle(t, on: day) }, onNote: { noteDay = day }, onRest: { app.toggleRest(t, on: day) })
             }
         }
     }

@@ -131,9 +131,10 @@ struct OnboardingView: View {
                 tpl.apply(to: &t)
                 t.sortOrder = order
                 t.reminder = reminder
-                let saved = try? await store.save(t)
+                let saved: Tracker
+                do { saved = try await store.save(t) } catch { Fault.report(error, "save a first habit"); continue }
                 // The dot checked on step 3 is the first entry: the home screen opens at 1/N, not 0/N.
-                if order == 0, done, let saved { try? await store.quick(saved, on: today) }
+                if order == 0, done { try? await store.quick(saved, on: today) }
             }
         }
         // The 21:00 default is kept without a tap; ask here so it isn't saved silently with no permission.

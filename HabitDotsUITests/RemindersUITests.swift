@@ -20,7 +20,7 @@ import XCTest
     /// The habit editor and a task's sheet: every style, set by hand.
     func testStylesInHabitAndInbox() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-demo", "-open", "1", "-pretendPro", "YES"]
+        app.launchArguments = ["-demo", "-fresh", "-open", "1", "-pretendPro", "YES"]
         app.launch()
         XCTAssert(app.buttons["Edit"].firstMatch.waitForExistence(timeout: 15))
         app.buttons["Edit"].firstMatch.tap()
@@ -43,7 +43,7 @@ import XCTest
         app.buttons["Remove reminder"].tap()
         XCTAssert(app.buttons["09:45"].waitForNonExistence(timeout: 3))
 
-        app.launchArguments = ["-demo", "-inbox", "-pretendPro", "YES"]
+        app.launchArguments = ["-demo", "-fresh", "-inbox", "-pretendPro", "YES"]
         app.launch()
         let call = app.staticTexts["Call mom"].firstMatch
         XCTAssert(call.waitForExistence(timeout: 10))
@@ -71,7 +71,7 @@ import XCTest
     /// -remindSoon: a loud habit, then a loud task, each finished with the alarm's Done.
     func testLoudFires() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-demo", "-remindSoon"]
+        app.launchArguments = ["-demo", "-fresh", "-remindSoon"]
         app.launch()
         allow(timeout: 15)
         allow(timeout: 10)
@@ -95,7 +95,7 @@ import XCTest
     /// A new task flies to its row in a window of its own, which once lacked the model and crashed.
     func testAddingTasks() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-demo", "-inbox", "-pretendPro", "YES"]
+        app.launchArguments = ["-demo", "-fresh", "-inbox", "-pretendPro", "YES"]
         app.launch()
         for (typed, title) in [("Buy milk", "Buy milk"), ("Pay rent tomorrow 14:30", "Pay rent")] {
             let add = app.buttons["New task"].firstMatch
@@ -118,7 +118,7 @@ import XCTest
     /// Done on a banner, with the app in the background: it must log and stay alive.
     func testDoneOnABanner() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-demo", "-remindSoon", "-noLoud"]
+        app.launchArguments = ["-demo", "-fresh", "-remindSoon", "-noLoud"]
         app.launch()
         allow(timeout: 15)
         allow(timeout: 10)

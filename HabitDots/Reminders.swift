@@ -144,7 +144,7 @@ struct AlarmDone: LiveActivityIntent {
     func perform() async throws -> some IntentResult {
         // A custom button doesn't silence the alarm by itself.
         if #available(iOS 26, *), let id = UUID(uuidString: alarm) { try? AlarmManager.shared.stop(id: id) }
-        let store = await MainActor.run { AppModel.shared.store }
+        guard let store = await MainActor.run(body: { AppModel.shared?.store }) else { return .result() }
         await store.done(task > 0 ? ["task": Int64(task)] : ["habit": Int64(habit), "day": Int64(day)])
         await MainActor.run { WidgetCenter.shared.reloadAllTimelines(); Sync.shared.request(after: 0) }
         await Reminders.rebuild(store, today: .today)
@@ -176,18 +176,17 @@ final class NotificationHandler: NSObject, UNUserNotificationCenterDelegate, @un
         let info = content.userInfo as? [String: Int64] ?? [:]
         switch response.actionIdentifier {
         case Reminders.doneAction:
-            await MainActor.run { () -> HabitStore in AppModel.shared.store }.done(info)
+            guard let store = AppModel.shared?.store else { return }
+            await store.done(info)
             // The app may have been launched just for this button, with no screen observing the database:
             // redraw the widgets and send the change up here.
-            await MainActor.run {
-                WidgetCenter.shared.reloadAllTimelines()
-                Sync.shared.request(after: 0)
-            }
-            await Reminders.rebuild(await MainActor.run { AppModel.shared.store }, today: .today)
+            WidgetCenter.shared.reloadAllTimelines()
+            Sync.shared.request(after: 0)
+            await Reminders.rebuild(store, today: .today)
         case Reminders.snoozeAction:
             Reminders.snooze(content, id: response.notification.request.identifier)
         case UNNotificationDefaultActionIdentifier:
-            if let id = info["habit"] { await MainActor.run { AppModel.shared.openHabit = id } }
+            if let id = info["habit"] { AppModel.shared?.openHabit = id }
         default:
             break
         }
@@ -197,14 +196,14 @@ final class NotificationHandler: NSObject, UNUserNotificationCenterDelegate, @un
 private extension HabitStore {
     func done(_ info: [String: Int64]) async {
         if let id = info["habit"], let day = info["day"].map({ Int($0) }) {
-            _ = try? await db.write { db in
+            do { try await db.write { db in
                 guard let t = try Tracker.fetchOne(db, key: id) else { return }
                 let date = Day(epochDay: day)
                 let v = try Int.fetchOne(db, sql: "SELECT value FROM entry WHERE trackerId = ? AND date = ?", arguments: [id, date]) ?? 0
                 if !t.isDone(v) { try HabitStore.quick(in: db, t, id: id, on: date) }
-            }
+            } } catch { Fault.report(error, "Done on a habit reminder") }
         } else if let id = info["task"], let task = try? await db.read({ try Task.fetchOne($0, key: id) }), !task.done {
-            _ = try? await complete(task, today: .today)
+            do { try await complete(task, today: .today) } catch { Fault.report(error, "Done on a task reminder") }
         }
     }
 }

@@ -22,7 +22,8 @@ public final class HabitStore: Sendable {
 
     public var reader: DatabaseReader { db }
 
-    /// Re-runs `fetch` whenever a table it read changes (also writes from the widget process).
+    /// Re-runs `fetch` whenever this process changes a table it read. Writes from the widget's process
+    /// aren't seen: `AppModel.observe` starts over when the app comes back.
     public func observe<T: Sendable>(_ fetch: @escaping @Sendable (Database) throws -> T) -> AsyncValueObservation<T> {
         ValueObservation.tracking(fetch).values(in: db)
     }
@@ -249,6 +250,21 @@ public final class HabitStore: Sendable {
         try copy.close()
         for suffix in ["-wal", "-shm"] { try? FileManager.default.removeItem(atPath: url.path + suffix) }
     }
+
+    /// A private copy of the backup at `url`, checked and opened: the picked file is never touched, and
+    /// may disappear once this returns (saving the "before restore" copy prunes the oldest backup).
+    public static func openBackup(_ url: URL) throws -> HabitStore {
+        let copy = FileManager.default.temporaryDirectory.appendingPathComponent("backup-\(UUID().uuidString).db")
+        try FileManager.default.copyItem(at: url, to: copy)
+        guard isBackup(copy) else { throw CocoaError(.fileReadCorruptFile) }
+        let store = try HabitStore(path: copy.path)
+        guard try store.db.read({ try String.fetchOne($0, sql: "PRAGMA quick_check") }) == "ok" else { throw CocoaError(.fileReadCorruptFile) }
+        return store
+    }
+
+    /// Everything here becomes what `backup` holds. SQLite does it in one transaction: it all lands or
+    /// nothing changes, and the widget's open connection stays good since the file isn't replaced.
+    public func replaceAll(with backup: HabitStore) throws { try backup.db.backup(to: db) }
 
     /// True when `url` is a HabitDots backup this app can open (schema version 8, from either platform).
     public static func isBackup(_ url: URL) -> Bool {
