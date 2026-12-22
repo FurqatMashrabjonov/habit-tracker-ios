@@ -79,11 +79,17 @@ final class AppModel {
         }
     }
 
-    /// Keeps one live query going into the model.
-    private func follow<T: Sendable>(_ doing: StaticString, _ query: @escaping @Sendable (Database) throws -> T, _ take: @escaping @MainActor (AppModel, T) -> Void) -> _Concurrency.Task<Void, Never> {
+    /// Keeps one live query going into the model; `take`'s Bool is true for the value it starts with.
+    private func follow<T: Sendable>(_ doing: StaticString, _ query: @escaping @Sendable (Database) throws -> T, _ take: @escaping @MainActor (AppModel, T, Bool) -> Void) -> _Concurrency.Task<Void, Never> {
         let store = store
         return _Concurrency.Task { [weak self] in
-            do { for try await value in store.observe(query) { if let self { take(self, value) } } }
+            var first = true
+            do {
+                for try await value in store.observe(query) {
+                    if let self { take(self, value, first) }
+                    first = false
+                }
+            }
             catch is CancellationError {}
             catch { Fault.report(error, doing) }
         }
@@ -107,7 +113,7 @@ final class AppModel {
             pending = []
             if changed.contains(.habits) { WidgetKind.reload(WidgetKind.habits) }
             if changed.contains(.tasks) { WidgetKind.reload(WidgetKind.tasks) }
-            Sync.shared.request()
+            if !changed.isEmpty { Sync.shared.request() }
         }
     }
 
@@ -138,8 +144,11 @@ final class AppModel {
         observers.forEach { $0.cancel() }
         let day = today
         observers = [
-            follow("read habits", { try Self.load($0, today: day) }) { $0.rows = $1 },
-            follow("read tasks", { try HabitStore.openTasks(in: $0) }) { $0.tasks = $1 },
+            // Back in the app with nothing changed: no redraw and no widget reload, only the reminders
+            // (allowed in iOS Settings meanwhile, or a new day). Later values always count: a deleted
+            // done task changes the Inbox widget but not the open tasks.
+            follow("read habits", { try Self.load($0, today: day) }) { if $2, $0.rows == $1 { $0.remindersChanged() } else { $0.rows = $1 } },
+            follow("read tasks", { try HabitStore.openTasks(in: $0) }) { if !$2 || $0.tasks != $1 { $0.tasks = $1 } },
         ]
         observeDone()
     }
@@ -148,7 +157,7 @@ final class AppModel {
         doneObserver?.cancel()
         let limit = doneLimit
         doneObserver = follow("read done tasks", { (try HabitStore.doneTasks(in: $0, limit: limit), try HabitStore.doneTaskCount(in: $0)) }) {
-            ($0.doneTasks, $0.doneCount) = $1
+            if !$2 || $0.doneTasks != $1.0 || $0.doneCount != $1.1 { ($0.doneTasks, $0.doneCount) = $1 }
         }
     }
 

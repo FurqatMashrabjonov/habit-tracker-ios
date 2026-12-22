@@ -141,7 +141,7 @@ struct RemindersEditor: View {
                             .font(Type.titleMedium)
                             .contentTransition(.numericText())
                         if let first = setup.times.first, let last = setup.times.last {
-                            Text(first == last ? "at \(first)" : "\(first) to \(last)").font(Type.bodySmall).monospacedDigit().foregroundStyle(palette.dim)
+                            Text(verbatim: first == last ? "at \(first)" : "\(first) to \(last)").font(Type.bodySmall).monospacedDigit().foregroundStyle(palette.dim)
                         }
                     }
                     Spacer(minLength: 0)
@@ -179,7 +179,7 @@ struct RemindersEditor: View {
                     HStack(spacing: 8) {
                         Text("Spread \(target) through the day").font(Type.labelLarge)
                         Spacer(minLength: 0)
-                        Text("\(spread[0]) to \(spread[target - 1])").font(Type.bodySmall).monospacedDigit().foregroundStyle(palette.dim)
+                        Text(verbatim: "\(spread[0]) to \(spread[target - 1])").font(Type.bodySmall).monospacedDigit().foregroundStyle(palette.dim)
                     }
                     .padding(.horizontal, 14).frame(height: 44)
                     .background(palette.background, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))

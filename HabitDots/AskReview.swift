@@ -36,7 +36,7 @@ enum AskReview {
     }
 
     /// A mail to the developer with the app and iOS version in the subject, so replies have context.
-    static var feedbackURL: URL? {
+    @MainActor static var feedbackURL: URL? {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         let subject = "HabitDots feedback (\(version), iOS \(UIDevice.current.systemVersion))"
         var c = URLComponents(string: "mailto:hello@habitdots.app")

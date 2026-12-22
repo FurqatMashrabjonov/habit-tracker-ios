@@ -11,7 +11,7 @@ extension AppModel {
     /// later. Asks both permissions.
     func remindSoon() async {
         guard CommandLine.arguments.contains("-remindSoon") else { return }
-        let next = Calendar.current.dateComponents([.hour, .minute], from: Date().addingTimeInterval(60))
+        let next = Calendar.current.dateComponents([.hour, .minute], from: Date().addingTimeInterval(90)) // rounds down to the minute: 30 to 90 s from now
         let m = (next.hour ?? 0) * 60 + (next.minute ?? 0)
         func at(_ plus: Int) -> ClockTime { ClockTime(secondOfDay: ((m + plus) % 1440) * 60) }
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
