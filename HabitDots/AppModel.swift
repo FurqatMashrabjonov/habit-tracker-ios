@@ -1,3 +1,4 @@
+import UserNotifications
 import Foundation
 import GRDB
 import HabitData
@@ -76,6 +77,9 @@ final class AppModel {
             UserDefaults.standard.set(true, forKey: "onboarded")
             try? await Demo.seed(store, today: today)
         }
+        #if DEBUG
+        await remindSoon()
+        #endif
         observe()
         _Concurrency.Task { try? await Backups.runIfDue(store) }
         // A new day re-runs the queries with the new date (midnight, time zone change).
@@ -126,6 +130,9 @@ final class AppModel {
         let path = Self.databasePath
         for suffix in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: path + suffix) }
         try FileManager.default.copyItem(at: url, to: URL(fileURLWithPath: path))
+        // Task ids are the old database's; its styles would land on other tasks.
+        ReminderSetup.clearTasks()
+        taskStyles = [:]
         store = try HabitStore(path: path)
         Sync.shared.reset() // the restored habits go up to the account on the next sync
         observe()
@@ -155,7 +162,16 @@ final class AppModel {
         }
     }
 
-    func save(_ task: Task) { _Concurrency.Task { try? await store.save(task) } }
+    /// Quiet and Loud tasks by id (Normal isn't kept): the Inbox marks them.
+    private(set) var taskStyles = ReminderSetup.taskStyles()
+    func save(_ task: Task, style: ReminderStyle) {
+        _Concurrency.Task {
+            guard let id = (try? await store.save(task))?.id else { return }
+            ReminderSetup.setTask(id, style)
+            taskStyles = ReminderSetup.taskStyles()
+            remindersChanged(.tasks) // a new style alone changes no row
+        }
+    }
     func delete(_ task: Task) {
         // Its "done · Undo" would save the old copy back: the deleted task would return.
         if snack?.task != nil && snack?.task == task.id { snack = nil }
@@ -255,3 +271,42 @@ enum Widgets {
         (changes.contains(.habits) ? habitKinds : []) + (changes.contains(.tasks) ? taskKinds : [])
     }
 }
+
+#if DEBUG
+extension AppModel {
+    /// Test hook, -remindSoon: Drink water (demo: 5 of 8 done) gets 5 past times and 3 coming ones,
+    /// the first in about a minute (Normal); Morning run rings Loud then too, the task "Call mom" a minute
+    /// later. Asks both permissions.
+    func remindSoon() async {
+        guard CommandLine.arguments.contains("-remindSoon") else { return }
+        let next = Calendar.current.dateComponents([.hour, .minute], from: Date().addingTimeInterval(60))
+        let m = (next.hour ?? 0) * 60 + (next.minute ?? 0)
+        func at(_ plus: Int) -> ClockTime { ClockTime(secondOfDay: ((m + plus) % 1440) * 60) }
+        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+        _ = await Alarms.askPermission()
+        guard let rows = try? await store.db.read({ try Tracker.fetchAll($0, sql: "SELECT * FROM tracker ORDER BY id") }) else { return }
+        let loud = !CommandLine.arguments.contains("-noLoud")
+        for var t in rows {
+            switch t.name {
+            case "Drink water":
+                let times = (1...5).map { ClockTime(0, $0) } + [at(0), at(3), at(4)]
+                ReminderSetup.set(ReminderSetup(times: times, style: .normal), for: t.uuid)
+                t.reminder = times.first
+            case "Morning run" where loud:
+                ReminderSetup.set(ReminderSetup(times: [at(0), at(2)], style: .loud), for: t.uuid)
+                t.reminder = at(0)
+            default: continue
+            }
+            _ = try? await store.save(t)
+        }
+        let mom = try? await store.db.read { try Task.fetchOne($0, sql: "SELECT * FROM task WHERE title = 'Call mom'") }
+        if loud, var call = mom, let id = call.id {
+            call.dueDate = today
+            call.dueTime = at(1)
+            _ = try? await store.save(call)
+            ReminderSetup.setTask(id, .loud)
+        }
+        await Reminders.rebuild(store, today: today)
+    }
+}
+#endif

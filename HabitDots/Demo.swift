@@ -49,3 +49,17 @@ enum Demo {
         }
     }
 }
+
+#if DEBUG
+import Foundation
+
+/// `-typedemo "Call mom tomorrow 14:30|..."`: opens the add sheet, types each line a key at a time and
+/// sends it, one after another. For screen recordings of the natural input and the flight.
+@MainActor enum TypeDemo {
+    static var lines: [String] = []
+    static var active: Bool { ProcessInfo.processInfo.arguments.contains("-typedemo") }
+    /// Opens the add sheet for the next line.
+    static var open: (() -> Void)?
+    static func pop() -> String? { lines.isEmpty ? nil : lines.removeFirst() }
+}
+#endif

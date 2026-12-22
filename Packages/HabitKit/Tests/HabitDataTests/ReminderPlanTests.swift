@@ -34,6 +34,36 @@ import HabitDomain
         #expect(try await plans(s, now: at(today, 22, 0)).first?.at == at(today + 1, 21, 0))
     }
 
+    @Test func severalTimesADaySkipTheOnesAlreadyDoneAndKeepTheStyle() async throws {
+        let s = try HabitStore(path: nil)
+        var w = Tracker(name: "Water", icon: "drop")
+        w.dailyTarget = 3
+        w.reminder = ClockTime(8, 0)
+        w = try await s.save(w)
+        let setup = ReminderSetup(times: [ClockTime(14, 0), ClockTime(8, 0), ClockTime(20, 0)], style: .quiet)
+        let (today, cal, uuid) = (today, calendar, w.uuid)
+        func todays(_ now: Date) async throws -> [ReminderPlan] {
+            try await s.db.read { try ReminderPlan.all($0, today: today, now: now, calendar: cal, setups: [uuid: setup]) }
+                .filter { cal.isDate($0.at, inSameDayAs: now) }
+        }
+        let early = try await todays(at(today, 7, 0))
+        #expect(early.map(\.at) == [at(today, 8, 0), at(today, 14, 0), at(today, 20, 0)])
+        #expect(early.allSatisfy { $0.style == .quiet } && early.first?.body == "0/3")
+        #expect(Set(early.map(\.id)).count == 3)
+        // Done twice by 07:00: only the third time is left today.
+        try await s.quick(w, on: today); try await s.quick(w, on: today)
+        #expect(try await todays(at(today, 7, 0)).map(\.at) == [at(today, 20, 0)])
+        // Two times for a habit done once: doing it drops both.
+        var run = Tracker(name: "Run", icon: "x")
+        run.reminder = ClockTime(9, 0)
+        run = try await s.save(run)
+        try await s.quick(run, on: today)
+        let two = [run.uuid: ReminderSetup(times: [ClockTime(9, 0), ClockTime(18, 0)], style: .loud)]
+        let left = try await s.db.read { try ReminderPlan.all($0, today: today, now: early[0].at, calendar: cal, setups: two) }
+        #expect(!left.contains { $0.title == "Run" && cal.isDate($0.at, inSameDayAs: early[0].at) })
+        #expect(ReminderSetup.spread(3) == [ClockTime(8, 0), ClockTime(14, 30), ClockTime(21, 0)])
+    }
+
     @Test func offDaysAndArchivedHabitsDontRemind() async throws {
         let s = try HabitStore(path: nil)
         var gym = Tracker(name: "Gym", icon: "barbell")
@@ -47,6 +77,21 @@ import HabitDomain
         // Thursday 06:00: Fri, Mon, Wed of the next seven days.
         let days = try await plans(s, now: at(today, 6, 0)).map { calendar.component(.weekday, from: $0.at) }
         #expect(days == [6, 2, 4]) // Calendar: Sunday = 1
+    }
+
+    @Test func aTaskKeepsItsOwnStyle() async throws {
+        let s = try HabitStore(path: nil)
+        var t = Task(title: "Call mom")
+        t.dueDate = today
+        t.dueTime = ClockTime(18, 0)
+        let id = try await s.save(t).id!
+        let d = UserDefaults(suiteName: "reminder-test")!
+        defer { d.removePersistentDomain(forName: "reminder-test") }
+        ReminderSetup.setTask(id, .loud, d)
+        let (today, cal, now, setups) = (today, calendar, at(today, 9, 0), ReminderSetup.all(d))
+        #expect(try await s.db.read { try ReminderPlan.all($0, today: today, now: now, calendar: cal, setups: setups) }.map(\.style) == [.loud])
+        ReminderSetup.setTask(id, .normal, d)
+        #expect(ReminderSetup.taskStyles(d).isEmpty)
     }
 
     @Test func tasksOnceAndTheBudgetHolds() async throws {

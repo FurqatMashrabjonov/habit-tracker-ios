@@ -195,6 +195,7 @@ struct TaskRow: View {
     var hideDate = false
     let onComplete: () -> Void
     let onOpen: () -> Void
+    @Environment(AppModel.self) private var app
     @Environment(\.palette) private var palette
     @State private var completing = false
 
@@ -219,7 +220,13 @@ struct TaskRow: View {
                 }
                 if !meta.isEmpty {
                     // Overdue is bold ink, never red: the app stays black and white.
-                    Text(meta).font(overdue ? Type.text(12, .bold) : Type.labelMedium).foregroundStyle(overdue ? palette.ink : palette.dim)
+                    HStack(spacing: 5) {
+                        if task.dueTime != nil, let style = task.id.flatMap({ app.taskStyles[$0] }) {
+                            StyleGlyph(style: style, size: 13).accessibilityHidden(false).accessibilityLabel("\(style.label) reminder")
+                        }
+                        Text(meta).font(overdue ? Type.text(12, .bold) : Type.labelMedium)
+                    }
+                    .foregroundStyle(overdue ? palette.ink : palette.dim)
                 }
             }
             Spacer(minLength: 0)
@@ -241,8 +248,10 @@ struct TaskRow: View {
 struct TaskSheet: View {
     let initial: Task
     let today: Day
-    let onSave: (Task) -> Void
+    let onSave: (Task, ReminderStyle) -> Void
     let onDelete: (() -> Void)?
+    /// How its reminder rings.
+    @State var style: ReminderStyle = .normal
     @State private var title = ""
     @State private var date: Day?
     @State private var time: ClockTime?
@@ -308,6 +317,24 @@ struct TaskSheet: View {
                         } else {
                             Button { pickingTime = true } label: { Chip(label: time?.description ?? "Reminder", icon: "ui-bell", active: time != nil) }
                         }
+                        if (typed.time ?? time) != nil {
+                            Menu {
+                                Picker("Reminder style", selection: $style) {
+                                    ForEach(ReminderStyle.offered, id: \.self) { Text($0.label) }
+                                }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    StyleGlyph(style: style, size: 18)
+                                    Text(style.label).font(Type.labelLarge)
+                                }
+                                .foregroundStyle(palette.ink)
+                                .padding(.horizontal, 12).padding(.vertical, 8)
+                                .background(palette.tile, in: Capsule())
+                            }
+                            .accessibilityLabel("Reminder style, \(style.label)")
+                            .onChange(of: style) { _, s in if s == .loud { _Concurrency.Task { _ = await Alarms.askPermission() } } }
+                            .transition(.scale(scale: 0.85).combined(with: .opacity))
+                        }
                         if let phrase = typed.rulePhrase, let rule = typed.rule {
                             TypedChip(label: Words.repeat(rule), phrase: phrase) { keep(phrase) }
                         } else { Menu {
@@ -323,6 +350,7 @@ struct TaskSheet: View {
                         } label: { Chip(label: rule.map { Words.repeat($0) } ?? "Repeat", icon: "ui-arrows-clockwise", active: rule != nil) } }
                     }
                     .animation(.snappy(duration: 0.25), value: typed)
+                    .animation(.snappy(duration: 0.25), value: time)
                     .padding(.trailing, 24) // room for the fade, so the last chip can scroll fully into view
                 }
                 .scrollIndicators(.hidden)
@@ -330,10 +358,12 @@ struct TaskSheet: View {
                 .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.88), .init(color: .clear, location: 1)],
                                      startPoint: .leading, endPoint: .trailing))
                 Button(action: save) {
-                    Image("Icons/ui-paper-plane-right").resizable().frame(width: 20, height: 20)
-                        .foregroundStyle(canSave ? palette.onInk : palette.dim)
-                        .frame(width: 40, height: 40)
-                        .background(canSave ? palette.ink : palette.tile, in: Circle())
+                    // Always ink, so the sheet's one action stands out; empty, the arrow fades instead.
+                    Image("Icons/ui-arrow-left").resizable().frame(width: 22, height: 22)
+                        .rotationEffect(.degrees(90))
+                        .foregroundStyle(palette.onInk.opacity(canSave ? 1 : 0.4))
+                        .frame(width: 46, height: 46)
+                        .background(palette.ink, in: Circle())
                 }
                 .disabled(!canSave)
                 .accessibilityLabel("Save")
@@ -352,6 +382,18 @@ struct TaskSheet: View {
                 kept = Set([q.datePhrase, q.timePhrase, q.rulePhrase].compactMap { $0 })
             }
             focused = true
+            #if DEBUG
+            if initial.id == nil, let line = TypeDemo.pop() {
+                _Concurrency.Task {
+                    try? await _Concurrency.Task.sleep(for: .milliseconds(700))
+                    for ch in line { title.append(ch); try? await _Concurrency.Task.sleep(for: .milliseconds(85)) }
+                    try? await _Concurrency.Task.sleep(for: .milliseconds(1400))
+                    save()
+                    try? await _Concurrency.Task.sleep(for: .milliseconds(2600))
+                    if !TypeDemo.lines.isEmpty { TypeDemo.open?() }
+                }
+            }
+            #endif
         }
         .sheet(isPresented: $pickingDate) {
             DateSheet(day: date ?? today, from: today) { date = $0; datePicked = true }
@@ -361,7 +403,8 @@ struct TaskSheet: View {
             WeekdaysSheet(days: current) { rule = .weekly($0) }
         }
         .sheet(isPresented: $pickingTime) {
-            TimeSheet(time: time ?? ClockTime((Calendar.current.component(.hour, from: Date()) + 1) % 24, 0)) { time = $0; Reminders.askPermission() }
+            TimeSheet(time: time ?? ClockTime((Calendar.current.component(.hour, from: Date()) + 1) % 24, 0), style: style,
+                      onStyle: { style = $0 }, onRemove: time == nil ? nil : { time = nil }) { time = $0; Reminders.askPermission() }
         }
     }
 
@@ -374,15 +417,21 @@ struct TaskSheet: View {
         t.dueDate = due(typed) ?? ((time != nil || rule != nil) ? today : nil)
         t.dueTime = time
         t.repeat = rule?.encode()
-        if typed.time != nil {
+        if typed.time != nil && !isTypeDemo {
             // Once the task has landed: the system's question would cover it.
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) { Reminders.askPermission() }
         }
         if initial.id == nil { Flight.shared.launch(t, today: today, from: field, palette: palette) }
-        onSave(t)
+        onSave(t, t.dueTime == nil ? .normal : style)
         dismiss()
     }
 }
+
+#if DEBUG
+private var isTypeDemo: Bool { ProcessInfo.processInfo.arguments.contains("-typedemo") }
+#else
+private let isTypeDemo = false
+#endif
 
 private struct Chip: View {
     let label: String

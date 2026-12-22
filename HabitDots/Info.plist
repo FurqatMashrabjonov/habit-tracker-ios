@@ -45,6 +45,8 @@
 	<false/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<key>NSAlarmKitUsageDescription</key>
+	<string>Loud reminders ring like an alarm so you don't miss the habits you marked as important.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>

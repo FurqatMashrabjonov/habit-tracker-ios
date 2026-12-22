@@ -66,6 +66,7 @@ targets:
       path: HabitDots/Info.plist
       properties:
         CFBundleDisplayName: HabitDots
+        NSAlarmKitUsageDescription: Loud reminders ring like an alarm so you don't miss the habits you marked as important.
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleURLTypes:
@@ -150,14 +151,25 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: app.habitdots.tests
+  HabitDotsUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [HabitDotsUITests]
+    dependencies:
+      - target: HabitDots
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: app.habitdots.uitests
 schemes:
   HabitDots:
     build:
       targets:
         HabitDots: all
         HabitDotsTests: [test]
+        HabitDotsUITests: [test]
     test:
-      targets: [HabitDotsTests]
+      targets: [HabitDotsTests, HabitDotsUITests]
     run:
       config: Debug
       # Products without an App Store Connect account: Run from Xcode to buy and restore in the simulator.

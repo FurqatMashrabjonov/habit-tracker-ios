@@ -46,6 +46,7 @@ struct EditSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.palette) private var palette
     @State private var t: Tracker
+    @State private var remind: ReminderSetup
     @State private var confirmDelete = false
     @State private var paywall = false
     @FocusState private var focus: Field?
@@ -54,7 +55,11 @@ struct EditSheet: View {
     init(existing: Tracker?, onDeleted: @escaping () -> Void = {}) {
         self.existing = existing
         self.onDeleted = onDeleted
-        _t = State(initialValue: existing ?? Tracker(name: "", icon: ""))
+        let t = existing ?? Tracker(name: "", icon: "")
+        _t = State(initialValue: t)
+        var r = ReminderSetup.get(t.uuid)
+        if r.times.count < 2 { r.times = t.reminder.map { [$0] } ?? [] }
+        _remind = State(initialValue: r)
     }
 
     private var isNew: Bool { existing == nil }
@@ -98,8 +103,8 @@ struct EditSheet: View {
                         // Up to 5 (pills, meals, the five prayers); an older habit with more keeps its own count.
                         ForEach(Array(1...5) + (t.target > 5 ? [t.target] : []), id: \.self) { n in Choice(label: "\(n)", selected: t.target == n, fill: true) { t.dailyTarget = n } }
                     }
-                    Label("Reminder")
-                    ReminderChip(time: $t.reminder)
+                    Label(remind.times.count > 1 ? "Reminders" : "Reminder")
+                    RemindersEditor(setup: $remind, target: t.target)
                     if !isNew {
                         Toggle("Archived", isOn: $t.archived).font(Type.bodyLarge).tint(palette.ink).padding(.top, 4)
                         Button("Delete habit", role: .destructive) { confirmDelete = true }
@@ -162,6 +167,9 @@ struct EditSheet: View {
         row.type = .boolean
         row.dailyTarget = row.target
         if isNew { row.createdAt = Clock.nowMillis() }
+        remind.times.sort()
+        row.reminder = remind.times.first
+        ReminderSetup.set(remind, for: row.uuid)
         _Concurrency.Task { try? await app.store.save(row) }
         dismiss()
     }
@@ -323,55 +331,44 @@ struct Choice: View {
     }
 }
 
-/// "Reminder" chip that opens a time picker; set times can be cleared.
-struct ReminderChip: View {
-    @Binding var time: ClockTime?
-    @State private var picking = false
-    @Environment(\.palette) private var palette
-    var body: some View {
-        HStack(spacing: 8) {
-            Button { picking = true } label: {
-                HStack(spacing: 8) {
-                    Image("Icons/ui-bell").resizable().frame(width: 18, height: 18)
-                    Text(time?.description ?? "Reminder").font(Type.labelLarge)
-                }
-                .foregroundStyle(time != nil ? palette.onInk : palette.ink)
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .background(time != nil ? palette.ink : palette.tile, in: Capsule())
-            }
-            .buttonStyle(Bouncy(scale: 0.95))
-            if time != nil {
-                Button { time = nil } label: { Image("Icons/ui-x").resizable().frame(width: 14, height: 14).padding(10).background(palette.tile, in: Circle()) }
-                    .buttonStyle(.plain).accessibilityLabel("No reminder")
-            }
-        }
-        .sheet(isPresented: $picking) {
-            TimeSheet(time: time ?? ClockTime((Calendar.current.component(.hour, from: Date()) + 1) % 24, 0)) { time = $0; Reminders.askPermission() }
-        }
-    }
-}
-
 struct TimeSheet: View {
     @State var time: ClockTime
     var title = "Reminder"
+    /// Set for a task: how its reminder rings is picked here too.
+    @State var style: ReminderStyle? = nil
+    var onStyle: (ReminderStyle) -> Void = { _ in }
+    var onRemove: (() -> Void)? = nil
     let onPick: (ClockTime) -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.palette) private var palette
     var body: some View {
         NavigationStack {
-            DatePicker("", selection: Binding(
-                get: { Calendar.current.date(bySettingHour: time.hour, minute: time.minute, second: 0, of: Date()) ?? Date() },
-                set: { let c = Calendar.current.dateComponents([.hour, .minute], from: $0); time = ClockTime(c.hour ?? 0, c.minute ?? 0) }
-            ), displayedComponents: .hourAndMinute)
-            .datePickerStyle(.wheel)
-            .labelsHidden()
+            VStack(spacing: 12) {
+                DatePicker("", selection: Binding(
+                    get: { Calendar.current.date(bySettingHour: time.hour, minute: time.minute, second: 0, of: Date()) ?? Date() },
+                    set: { let c = Calendar.current.dateComponents([.hour, .minute], from: $0); time = ClockTime(c.hour ?? 0, c.minute ?? 0) }
+                ), displayedComponents: .hourAndMinute)
+                .datePickerStyle(.wheel)
+                .labelsHidden()
+                if let current = style {
+                    StylePicker(style: Binding(get: { current }, set: { style = $0 }))
+                }
+                if let onRemove {
+                    Button { onRemove(); dismiss() } label: {
+                        Text("Remove reminder").font(Type.labelLarge).foregroundStyle(palette.error).frame(maxWidth: .infinity).frame(height: 44)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 16)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { ConfirmButton("Set") { onPick(time); dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { ConfirmButton("Set") { style.map(onStyle); onPick(time); dismiss() } }
             }
         }
-        .presentationDetents([.height(320)])
+        .presentationDetents([.height(320 + (style == nil ? 0 : 130) + (onRemove == nil ? 0 : 56))])
         .textCap()
     }
 }

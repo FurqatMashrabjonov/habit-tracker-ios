@@ -73,6 +73,11 @@ struct TodayView: View {
             // `-restore <path>` runs a restore on launch, to check it without tapping through Settings.
             if let i = args.firstIndex(of: "-restore"), i + 1 < args.count { try? model.restore(from: URL(fileURLWithPath: args[i + 1])) }
             if args.contains("-snack") { model.snack = .init(text: "“Read 10 pages” deleted") {} }
+            if let i = args.firstIndex(of: "-typedemo"), i + 1 < args.count {
+                TypeDemo.lines = args[i + 1].split(separator: "|").map(String.init)
+                TypeDemo.open = { var t = Task(title: ""); t.dueDate = model.today; taskSheet = t }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { TypeDemo.open?() }
+            }
             #endif
         }
     }
@@ -135,8 +140,9 @@ struct TodayView: View {
         }
         .sheet(isPresented: $settings) { SettingsSheet { id in path.append(id) } }
         .sheet(item: $taskSheet) { task in
-            TaskSheet(initial: task, today: model.today, onSave: { model.save($0) },
-                      onDelete: task.id == nil ? nil : { model.delete(task) })
+            TaskSheet(initial: task, today: model.today, onSave: { model.save($0, style: $1) },
+                      onDelete: task.id == nil ? nil : { model.delete(task) },
+                      style: task.id.flatMap { model.taskStyles[$0] } ?? .normal)
         }
     }
 

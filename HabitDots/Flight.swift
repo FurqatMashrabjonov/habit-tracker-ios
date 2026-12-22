@@ -53,7 +53,8 @@ final class Flight {
         flying = task.createdAt
 
         // Over the window, not in the page: the sheet it starts from is above the page.
-        let host = UIHostingController(rootView: AnyView(FlyingTask(flight: self, width: window.bounds.width).environment(\.palette, palette).textCap()))
+        let host = UIHostingController(rootView: AnyView(FlyingTask(flight: self, width: window.bounds.width).environment(\.palette, palette)
+            .environment(AppModel.shared).textCap())) // its own window: nothing is inherited, and TaskRow needs the model
         host.view.backgroundColor = .clear
         host.view.isUserInteractionEnabled = false
         host.view.accessibilityElementsHidden = true
