@@ -5,7 +5,6 @@ import HabitData
 import HabitDesign
 import HabitDomain
 import Observation
-import WidgetKit
 
 /// A habit as the home screen shows it: progress per day (value / target), today's count, streak.
 struct HabitRow: Identifiable, Equatable, Sendable {
@@ -107,13 +106,11 @@ final class AppModel {
             await Reminders.rebuild(store, today: day)
             let changed = pending
             pending = []
-            for kind in Widgets.kinds(for: changed) { WidgetCenter.shared.reloadTimelines(ofKind: kind) }
+            if changed.contains(.habits) { WidgetKind.reload(WidgetKind.habits) }
+            if changed.contains(.tasks) { WidgetKind.reload(WidgetKind.tasks) }
             Sync.shared.request()
         }
     }
-
-    /// History the cards draw; a year of weeks is more than any phone shows.
-    nonisolated static let historyDays = 400
 
     func start() async {
         if ProcessInfo.processInfo.arguments.contains("-demo") {
@@ -177,25 +174,12 @@ final class AppModel {
 
     nonisolated static func load(_ db: Database, today: Day) throws -> [HabitRow] {
         let trackers = try HabitStore.trackers(in: db)
-        let from = today - historyDays
-        let entries = try Entry.filter(Column("date") >= from).fetchAll(db)
-        let byHabit = Dictionary(grouping: entries, by: \.trackerId)
+        let from = today - HabitStats.days
+        let byHabit = Dictionary(grouping: try Entry.filter(Column("date") >= from).fetchAll(db), by: \.trackerId)
         return trackers.map { t in
-            let mine = byHabit[t.id ?? -1] ?? []
-            var progress: [Day: Double] = [:]
-            for e in mine { progress[e.date] = min(Double(e.value) / Double(t.target), 1) } // a rest day stays negative: the dot wall's dash
-            let done = Set(mine.filter { t.isDone($0.value) }.map(\.date))
-            let rule = t.rule
-            let rest = mine.restDays
-            let skip: Skip = { rule.skip($0, done: done, today: today, rest: rest) }
-            let created = Day.from(millis: t.createdAt)
-            return HabitRow(
-                tracker: t, progress: progress,
-                todayCount: max(mine.first { $0.date == today }?.value ?? 0, 0),
-                streak: currentStreak(done, today: today, skip: skip),
-                mustNotMiss: mustNotMissToday(done, today: today, since: max(created, from), skip: skip),
-                resting: rest.contains(today)
-            )
+            let s = HabitStats(t, entries: byHabit[t.id ?? -1] ?? [], today: today)
+            return HabitRow(tracker: t, progress: s.progress, todayCount: s.todayCount, streak: s.currentStreak,
+                            mustNotMiss: s.mustNotMiss(since: max(Day.from(millis: t.createdAt), from)), resting: s.rest.contains(today))
         }
     }
 
@@ -296,15 +280,6 @@ final class AppModel {
 
     func complete(_ t: Tracker, on day: Day) {
         write("complete a day") { [store] in try await store.complete(t, on: day) }
-    }
-}
-
-/// Widget kinds by what they draw.
-enum Widgets {
-    static let habitKinds = ["habit", "checklist", "year"]
-    static let taskKinds = ["inbox"]
-    static func kinds(for changes: Set<AppModel.Change>) -> [String] {
-        (changes.contains(.habits) ? habitKinds : []) + (changes.contains(.tasks) ? taskKinds : [])
     }
 }
 

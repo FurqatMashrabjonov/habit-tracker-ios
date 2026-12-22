@@ -225,4 +225,19 @@ import HabitDomain
         try Data("not a database".utf8).write(to: file)
         #expect(throws: (any Error).self) { try HabitStore.openBackup(file) }
     }
+
+    /// The one calculation behind the card, the page and the widgets.
+    @Test func statsStepOverRestAndCapProgress() {
+        var t = Tracker(name: "Water", icon: "x")
+        t.dailyTarget = 2
+        func e(_ ago: Int, _ v: Int) -> Entry { Entry(trackerId: 1, date: today - ago, value: v) }
+        // Today half done; yesterday over the target; a rest day; then 300 done days in a row.
+        let s = HabitStats(t, entries: [e(0, 1), e(1, 3), e(2, Entry.rest)] + (3..<303).map { e($0, 2) }, today: today)
+        #expect(s.progress[today] == 0.5 && s.progress[today - 1] == 1 && s.progress[today - 2]! < 0)
+        #expect(s.todayCount == 1)
+        #expect(!s.done.contains(today) && s.rest == [today - 2])
+        #expect(s.currentStreak == 301 && s.bestStreak == 301)
+        #expect(!s.offToday && !s.mustNotMiss(since: today - 400))
+        #expect(HabitStats(t, entries: [e(0, Entry.rest)], today: today).offToday)
+    }
 }

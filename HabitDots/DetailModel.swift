@@ -37,14 +37,9 @@ final class DetailModel {
             let entries = try Entry.filter(Column("trackerId") == id).fetchAll(db)
             let notes = try Note.filter(Column("trackerId") == id).order(Column("date").desc).fetchAll(db)
             let values = Dictionary(entries.map { ($0.date, $0.value) }, uniquingKeysWith: { a, _ in a })
-            let progress = values.mapValues { min(Double($0) / Double(t.target), 1) }
-            let done = Set(values.filter { t.isDone($0.value) }.keys)
-            let rule = t.rule
-            let rest = entries.restDays
-            let skip: Skip = { rule.skip($0, done: done, today: today, rest: rest) }
-            return DetailState(tracker: t, today: today, values: values, progress: progress, done: done, rest: rest,
-                               currentStreak: currentStreak(done, today: today, skip: skip),
-                               bestStreak: bestStreak(done, skip: skip), notes: notes)
+            let s = HabitStats(t, entries: entries, today: today)
+            return DetailState(tracker: t, today: today, values: values, progress: s.progress, done: s.done, rest: s.rest,
+                               currentStreak: s.currentStreak, bestStreak: s.bestStreak, notes: notes)
         }
         do { for try await s in observation { state = s } }
         catch is CancellationError {}

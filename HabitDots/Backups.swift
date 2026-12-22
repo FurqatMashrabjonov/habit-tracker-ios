@@ -42,6 +42,15 @@ enum Backups {
             .sorted { $0.modified > $1.modified }
     }
 
+    /// A private copy of a file picked in Files: it may sit in iCloud or another app's folder, readable only now.
+    static func picked(_ url: URL) throws -> URL {
+        let ok = url.startAccessingSecurityScopedResource()
+        defer { if ok { url.stopAccessingSecurityScopedResource() } }
+        let copy = FileManager.default.temporaryDirectory.appendingPathComponent("restore-\(UUID().uuidString).db")
+        try FileManager.default.copyItem(at: url, to: copy)
+        return copy
+    }
+
     /// A temporary copy of the whole database, for the share sheet / file exporter.
     static func exportCopy(_ store: HabitStore) throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(fileName())

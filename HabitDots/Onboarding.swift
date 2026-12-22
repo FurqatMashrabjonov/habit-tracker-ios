@@ -78,12 +78,8 @@ struct OnboardingView: View {
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data, .item]) { result in
             // Coming from the Android app (or another iPhone): a backup file brings every habit along.
             guard case .success(let picked) = result else { return }
-            let ok = picked.startAccessingSecurityScopedResource()
-            defer { if ok { picked.stopAccessingSecurityScopedResource() } }
-            let copy = FileManager.default.temporaryDirectory.appendingPathComponent("restore-\(UUID().uuidString).db")
             do {
-                try FileManager.default.copyItem(at: picked, to: copy)
-                try model.restore(from: copy)
+                try model.restore(from: Backups.picked(picked))
                 picks = []
                 finish()
             } catch { failed = true }

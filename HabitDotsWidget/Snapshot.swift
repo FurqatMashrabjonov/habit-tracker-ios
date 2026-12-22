@@ -2,6 +2,7 @@ import Foundation
 import GRDB
 import HabitData
 import HabitDomain
+import Synchronization
 
 /// A habit as a widget draws it, read once per timeline.
 struct HabitSnap: Hashable {
@@ -26,38 +27,25 @@ struct HabitSnap: Hashable {
 enum Snapshot {
     static let weeks = 26
 
-    static func store() -> HabitStore? { try? HabitStore(path: Shared.databasePath) }
-
     static func habits(_ db: Database, today: Day) throws -> [HabitSnap] {
-        let from = today - 7 * weeks
-        let entries = try Entry.filter(Column("date") >= from - 7).fetchAll(db)
-        let byHabit = Dictionary(grouping: entries, by: \.trackerId)
-        return try HabitStore.trackers(in: db).map { t in snap(t, entries: byHabit[t.id ?? -1] ?? [], today: today, from: from) }
+        let byHabit = Dictionary(grouping: try Entry.filter(Column("date") >= today - HabitStats.days).fetchAll(db), by: \.trackerId)
+        return try HabitStore.trackers(in: db).map { t in snap(t, entries: byHabit[t.id ?? -1] ?? [], today: today) }
     }
 
     static func habit(_ db: Database, id: Int64, today: Day) throws -> HabitSnap? {
         guard let t = try Tracker.fetchOne(db, key: id) else { return nil }
-        let entries = try Entry.filter(Column("trackerId") == id && Column("date") >= today - 7 * weeks - 7).fetchAll(db)
-        return snap(t, entries: entries, today: today, from: today - 7 * weeks)
+        let entries = try Entry.filter(Column("trackerId") == id && Column("date") >= today - HabitStats.days).fetchAll(db)
+        return snap(t, entries: entries, today: today)
     }
 
-    private static func snap(_ t: Tracker, entries: [Entry], today: Day, from: Day) -> HabitSnap {
-        var progress: [Day: Double] = [:]
-        for e in entries { progress[e.date] = min(Double(e.value) / Double(t.target), 1) }
-        let done = Set(entries.filter { t.isDone($0.value) }.map(\.date))
-        let rule = t.rule
-        let rest = entries.restDays
-        let skip: Skip = { rule.skip($0, done: done, today: today, rest: rest) }
-        let month = Array(today.withDay(1)...today)
-        let due = month.filter { done.contains($0) || !skip($0) }
+    private static func snap(_ t: Tracker, entries: [Entry], today: Day) -> HabitSnap {
+        let s = HabitStats(t, entries: entries, today: today)
+        let due = (today.withDay(1)...today).filter { s.done.contains($0) || !s.skip($0) }
         return HabitSnap(
-            id: t.id ?? 0, name: t.name, icon: t.icon, target: t.target,
-            value: max(entries.first { $0.date == today }?.value ?? 0, 0),
-            progress: progress,
-            streak: currentStreak(done, today: today, skip: skip),
-            off: (!rule.due(today, done: done) || rest.contains(today)) && !done.contains(today),
-            offDays: Set((from...today).filter { !done.contains($0) && skip($0) && $0 != today }),
-            monthDone: due.filter { done.contains($0) }.count,
+            id: t.id ?? 0, name: t.name, icon: t.icon, target: t.target, value: s.todayCount,
+            progress: s.progress, streak: s.currentStreak, off: s.offToday,
+            offDays: Set((today - 7 * weeks...today).filter { !s.done.contains($0) && s.skip($0) && $0 != today }),
+            monthDone: due.filter { s.done.contains($0) }.count,
             monthDue: due.count
         )
     }
@@ -91,6 +79,20 @@ enum Snapshot {
             t.dueDate = today
             t.dueTime = s.1
             return t
+        }
+    }
+}
+
+/// The shared database as widgets and intents open it: one connection per process, not one per
+/// timeline or tap. A failed open isn't kept, so the next call tries again.
+enum SharedStore {
+    private static let kept = Mutex<HabitStore?>(nil)
+    static func open() throws -> HabitStore {
+        try kept.withLock { store in
+            if let store { return store }
+            let new = try HabitStore(path: Shared.databasePath)
+            store = new
+            return new
         }
     }
 }

@@ -18,14 +18,14 @@ struct ToggleHabit: AppIntent {
     init(id: Int64) { self.id = Int(id) }
 
     func perform() async throws -> some IntentResult {
-        let store = try HabitStore(path: Shared.databasePath)
+        let store = try SharedStore.open()
         let key = Int64(id)
         try await store.db.write { db in
             guard let t = try Tracker.fetchOne(db, key: key) else { return }
             try HabitStore.quick(in: db, t, id: key, on: .today)
         }
         // Every widget that shows habits, not just the tapped one: the checklist, a single habit and the year show the same day.
-        for kind in ["habit", "checklist", "year"] { WidgetCenter.shared.reloadTimelines(ofKind: kind) }
+        WidgetKind.reload(WidgetKind.habits)
         await Nudge.refreshToday(store)
         return .result()
     }
@@ -47,14 +47,14 @@ struct CompleteTask: AppIntent {
     init(id: Int64) { self.id = Int(id) }
 
     func perform() async throws -> some IntentResult {
-        let store = try HabitStore(path: Shared.databasePath)
+        let store = try SharedStore.open()
         let key = Int64(id)
         if let task = try await store.db.read({ try Task.fetchOne($0, key: key) }), !task.done {
             _ = try await store.complete(task, today: .today)
             Shared.defaults.set([Double(key), Date().timeIntervalSince1970], forKey: "inboxSettling")
         }
         // Only the Inbox widgets show tasks.
-        WidgetCenter.shared.reloadTimelines(ofKind: "inbox")
+        WidgetKind.reload(WidgetKind.tasks)
         return .result()
     }
 }
@@ -70,12 +70,12 @@ struct ReopenTask: AppIntent {
     init(id: Int64) { self.id = Int(id) }
 
     func perform() async throws -> some IntentResult {
-        let store = try HabitStore(path: Shared.databasePath)
+        let store = try SharedStore.open()
         if let task = try await store.db.read({ try Task.fetchOne($0, key: Int64(id)) }), task.done {
             _ = try await store.reopen(task)
         }
         Shared.defaults.removeObject(forKey: "inboxSettling")
-        WidgetCenter.shared.reloadTimelines(ofKind: "inbox")
+        WidgetKind.reload(WidgetKind.tasks)
         return .result()
     }
 }
@@ -95,9 +95,9 @@ struct AddInboxTask: AppIntent {
     func perform() async throws -> some IntentResult & ProvidesDialog & ShowsSnippetView {
         let title = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(textMax))
         guard !title.isEmpty else { return .result(dialog: "Nothing added", view: AddedSnippet(title: nil)) }
-        let store = try HabitStore(path: Shared.databasePath)
+        let store = try SharedStore.open()
         _ = try await store.save(Task(title: title))
-        WidgetCenter.shared.reloadTimelines(ofKind: "inbox")
+        WidgetKind.reload(WidgetKind.tasks)
         return .result(dialog: "Added to Inbox", view: AddedSnippet(title: title))
     }
 }
@@ -175,7 +175,7 @@ struct HabitQuery: EntityQuery {
     func suggestedEntities() async throws -> [HabitEntity] { try await all() }
     func defaultResult() async -> HabitEntity? { try? await all().first }
     private func all() async throws -> [HabitEntity] {
-        let store = try HabitStore(path: Shared.databasePath)
+        let store = try SharedStore.open()
         return try await store.trackers().map { HabitEntity(id: String($0.id ?? 0), name: $0.name) }
     }
 }

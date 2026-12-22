@@ -132,12 +132,7 @@ struct TodayView: View {
         .sheet(item: $noteHabit) { t in
             NoteSheet(title: "\(t.name) · \(Words.date(model.today))", initial: "") { model.saveNote($0, of: t, on: model.today) }
         }
-        .confirmationDialog("Delete habit", isPresented: Binding(get: { deleteHabit != nil }, set: { if !$0 { deleteHabit = nil } }),
-                            titleVisibility: .visible, presenting: deleteHabit) { t in
-            Button("Delete", role: .destructive) { model.delete(t) }
-        } message: { t in
-            Text("“\(t.name)” and its whole history are removed from every phone. You can restore it from Settings › Recently deleted for 30 days.")
-        }
+        .deleteHabitDialog($deleteHabit) { model.delete($0) }
         .sheet(isPresented: $settings) { SettingsSheet { id in path.append(id) } }
         .sheet(item: $taskSheet) { task in
             TaskSheet(initial: task, today: model.today, onSave: { model.save($0, style: $1) },

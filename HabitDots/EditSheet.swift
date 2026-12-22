@@ -47,7 +47,7 @@ struct EditSheet: View {
     @Environment(\.palette) private var palette
     @State private var t: Tracker
     @State private var remind: ReminderSetup
-    @State private var confirmDelete = false
+    @State private var deleting: Tracker?
     @State private var paywall = false
     @State private var saving = false
     @State private var failed = false
@@ -109,7 +109,7 @@ struct EditSheet: View {
                     RemindersEditor(setup: $remind, target: t.target)
                     if !isNew {
                         Toggle("Archived", isOn: $t.archived).font(Type.bodyLarge).tint(palette.ink).padding(.top, 4)
-                        Button("Delete habit", role: .destructive) { confirmDelete = true }
+                        Button("Delete habit", role: .destructive) { deleting = t }
                             .font(Type.labelLarge).foregroundStyle(palette.error).padding(.top, 4)
                     }
                 }
@@ -139,14 +139,10 @@ struct EditSheet: View {
                 }
                 ToolbarItem(placement: .keyboard) { HStack { Spacer(); Button("Done") { focus = nil } } }
             }
-            .confirmationDialog("Delete habit", isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button("Delete", role: .destructive) {
-                    app.delete(t)
-                    dismiss()
-                    onDeleted()
-                }
-            } message: {
-                Text("“\(t.name)” and its whole history are removed from every phone. You can restore it from Settings › Recently deleted for 30 days.")
+            .deleteHabitDialog($deleting) {
+                app.delete($0)
+                dismiss()
+                onDeleted()
             }
         }
         .presentationDetents([.large])

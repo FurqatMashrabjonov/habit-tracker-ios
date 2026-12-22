@@ -113,8 +113,7 @@ private func untilMidnight<E: TimelineEntry>(_ entry: E, retry: Bool = false) ->
 /// One read of the shared database; nil when it couldn't be opened or read (not "nothing there").
 private func readShared<T: Sendable>(_ fetch: @escaping @Sendable (Database) throws -> T) async -> T? {
     do {
-        let store = try HabitStore(path: Shared.databasePath)
-        return try await store.db.read(fetch)
+        return try await SharedStore.open().db.read(fetch)
     } catch {
         widgetLog.error("shared database read failed: \(String(describing: error), privacy: .public)")
         return nil
@@ -159,7 +158,7 @@ struct HabitProvider: AppIntentTimelineProvider {
 
 struct HabitWidget: Widget {
     var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: "habit", intent: HabitWidgetConfig.self, provider: HabitProvider()) { HabitWidgetView(entry: $0) }
+        AppIntentConfiguration(kind: WidgetKind.habit.rawValue, intent: HabitWidgetConfig.self, provider: HabitProvider()) { HabitWidgetView(entry: $0) }
             .configurationDisplayName("Habit")
             .description("One habit: quick check and history.")
             .supportedFamilies([.systemSmall, .systemMedium])
@@ -276,7 +275,7 @@ struct ChecklistProvider: AppIntentTimelineProvider {
 
 struct ChecklistWidget: Widget {
     var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: "checklist", intent: ChecklistConfig.self, provider: ChecklistProvider()) { ChecklistView(entry: $0) }
+        AppIntentConfiguration(kind: WidgetKind.checklist.rawValue, intent: ChecklistConfig.self, provider: ChecklistProvider()) { ChecklistView(entry: $0) }
             .configurationDisplayName("Habit checklist")
             .description("Today's habits, checked from the home screen.")
             .supportedFamilies([.systemMedium, .systemLarge])
@@ -398,7 +397,7 @@ struct InboxProvider: AppIntentTimelineProvider {
 
 struct InboxWidget: Widget {
     var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: "inbox", intent: InboxConfig.self, provider: InboxProvider()) { InboxWidgetView(entry: $0) }
+        AppIntentConfiguration(kind: WidgetKind.inbox.rawValue, intent: InboxConfig.self, provider: InboxProvider()) { InboxWidgetView(entry: $0) }
             .configurationDisplayName("Inbox")
             .description("Your tasks: check them off, add a new one.")
             .supportedFamilies([.systemMedium, .systemLarge])
@@ -546,14 +545,14 @@ struct YearProvider: TimelineProvider {
         completion(untilMidnight(YearEntry(date: Date(), year: year ?? .sample()), retry: year == nil))
     }
     private func entry() -> YearEntry { YearEntry(date: Date(), year: read() ?? .sample()) }
-    private func read() -> YearDots? { (try? Snapshot.store()?.db.read { try YearDots.load($0) }) ?? nil }
+    private func read() -> YearDots? { try? SharedStore.open().db.read { try YearDots.load($0) } }
 }
 
 /// iOS apps can't set the lock wallpaper, so the year comes to the lock screen as widgets: the dots
 /// with "293 / 365", a ring of the year, and one line over the clock.
 struct YearWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "year", provider: YearProvider()) { YearWidgetView(entry: $0) }
+        StaticConfiguration(kind: WidgetKind.year.rawValue, provider: YearProvider()) { YearWidgetView(entry: $0) }
             .configurationDisplayName("Year in dots")
             .description("Every day of the year a dot, as full as the habits you did.")
             .supportedFamilies([.accessoryRectangular, .accessoryCircular, .accessoryInline])

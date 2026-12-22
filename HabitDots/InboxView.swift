@@ -1,5 +1,4 @@
 import SwiftUI
-import WidgetKit
 import HabitData
 import HabitDesign
 import HabitDomain
@@ -523,6 +522,6 @@ struct InboxOrderButton: View {
                 .glassCircle(fallback: palette.tile)
         }
         .accessibilityLabel("Order")
-        .onChange(of: todayFirst) { WidgetCenter.shared.reloadTimelines(ofKind: "inbox") }
+        .onChange(of: todayFirst) { WidgetKind.reload(WidgetKind.tasks) }
     }
 }

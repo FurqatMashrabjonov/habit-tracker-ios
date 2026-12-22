@@ -252,11 +252,7 @@ private struct DataPage: View {
         .sheet(item: $share) { url in ShareSheet(items: [url]).presentationDetents([.medium, .large]) }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data, .item]) { result in
             guard case .success(let picked) = result else { return }
-            // A private copy: the picked file may sit in iCloud or another app's folder.
-            let ok = picked.startAccessingSecurityScopedResource()
-            defer { if ok { picked.stopAccessingSecurityScopedResource() } }
-            let copy = FileManager.default.temporaryDirectory.appendingPathComponent("restore-\(UUID().uuidString).db")
-            do { try FileManager.default.copyItem(at: picked, to: copy); pending = copy } catch { message = "Not a valid backup file" }
+            do { pending = try Backups.picked(picked) } catch { message = "Not a valid backup file" }
         }
         .confirmationDialog("Restore this backup?", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }), titleVisibility: .visible) {
             Button("Restore", role: .destructive) {

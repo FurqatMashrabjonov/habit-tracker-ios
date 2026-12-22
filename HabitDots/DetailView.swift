@@ -12,7 +12,7 @@ struct DetailView: View {
     @State private var model: DetailModel
     @State private var day: Day
     @State private var noteDay: Day?
-    @State private var confirmDelete = false
+    @State private var deleting: Tracker?
     @State private var editing = false
     @State private var sharing = false
 
@@ -47,11 +47,7 @@ struct DetailView: View {
         .sheet(isPresented: $editing) {
             if let t = model.state?.tracker { EditSheet(existing: t, onDeleted: { dismiss() }) }
         }
-        .confirmationDialog("Delete habit", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Delete", role: .destructive) { dismiss(); if let t = model.state?.tracker { app.delete(t) } }
-        } message: {
-            Text("“\(model.state?.tracker.name ?? "")” and its whole history are removed from every phone. You can restore it from Settings › Recently deleted for 30 days.")
-        }
+        .deleteHabitDialog($deleting) { dismiss(); app.delete($0) }
     }
 
     @ViewBuilder
@@ -73,7 +69,7 @@ struct DetailView: View {
                         } else {
                             Button { app.archive(t); dismiss() } label: { Label("Archive", image: "Icons/ui-archive") }
                         }
-                        Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", image: "Icons/ui-trash") }
+                        Button(role: .destructive) { deleting = t } label: { Label("Delete", image: "Icons/ui-trash") }
                 } label: { RoundIconLabel(icon: "ui-dots-three", glass: true) }
                 .accessibilityLabel("More")
             }
