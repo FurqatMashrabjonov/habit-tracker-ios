@@ -63,7 +63,7 @@ WIDGETS
 • Check a habit or a task right from the widget, without opening the app
 • Plain inbox: your open tasks in large type, right on the wallpaper
 • Default, Paper and E-ink looks, all free
-• Year in dots on the Lock Screen
+• Year in dots on the Home Screen and the Lock Screen
 
 INBOX
 • Small tasks next to your habits: today, upcoming, overdue
@@ -72,7 +72,7 @@ INBOX
 • Quick capture: add a task from the Action Button, Control Center, Siri or Spotlight, even on the Lock Screen
 
 REMINDERS
-• One reminder per habit at the time you pick, skipped on days it's done or off
+• Several reminders a day per habit, skipped once it's done or on days off
 • Mark it done or snooze an hour straight from the notification
 
 YOUR DATA STAYS YOURS
