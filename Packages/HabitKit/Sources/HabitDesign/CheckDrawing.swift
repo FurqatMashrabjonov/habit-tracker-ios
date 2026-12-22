@@ -17,8 +17,8 @@ public extension GraphicsContext {
     /// Check at animation step `t` (0 = open, 1 = done) inside `rect`: a thin rounded box; when done,
     /// a solid fill grows from the center with a small overshoot and the tick draws itself in the
     /// background color. `partial` (0...1) fills the open box from the bottom for habits done several
-    /// times a day.
-    func drawCheck(in rect: CGRect, t: Double, color: Color, partial: Double = 0, isDark: Bool = false) {
+    /// times a day; `slosh` (1 just filled, 0 at rest) is how much its surface still waves.
+    func drawCheck(in rect: CGRect, t: Double, color: Color, partial: Double = 0, slosh: Double = 0, isDark: Bool = false) {
         let px = min(rect.width, rect.height)
         let c = CGPoint(x: rect.midX, y: rect.midY)
         let half = px / 2 * 0.86 // room for the overshoot
@@ -36,7 +36,14 @@ public extension GraphicsContext {
             var clipped = self
             clipped.clip(to: box)
             let top = c.y + inner - 2 * inner * min(partial, 1)
-            clipped.fill(Path(CGRect(x: c.x - inner, y: top, width: 2 * inner, height: c.y + inner - top)), with: .color(color.opacity(0.35 * (1 - t))))
+            var water = Path()
+            water.move(to: CGPoint(x: c.x - inner, y: c.y + inner))
+            for i in 0...12 {
+                let x = Double(i) / 12
+                water.addLine(to: CGPoint(x: c.x - inner + 2 * inner * x, y: top + px * 0.09 * slosh * sin(x * 5 + slosh * 11)))
+            }
+            water.addLine(to: CGPoint(x: c.x + inner, y: c.y + inner))
+            clipped.fill(water, with: .color(color.opacity(0.35 * (1 - t))))
         }
         if t > 0 {
             let grow = min(max(easeOutBack(min(t / 0.6, 1)), 0), 1.08)
@@ -67,16 +74,17 @@ private extension GraphicsContext.Shading {
 public struct CheckGlyph: View, Animatable {
     public var t: Double
     public var partial: Double
+    public var slosh: Double
     @Environment(\.palette) private var palette
     @Environment(\.colorScheme) private var scheme
-    public init(t: Double, partial: Double = 0) { self.t = t; self.partial = partial }
-    nonisolated public var animatableData: AnimatablePair<Double, Double> {
-        get { AnimatablePair(t, partial) }
-        set { t = newValue.first; partial = newValue.second }
+    public init(t: Double, partial: Double = 0, slosh: Double = 0) { self.t = t; self.partial = partial; self.slosh = slosh }
+    nonisolated public var animatableData: AnimatablePair<AnimatablePair<Double, Double>, Double> {
+        get { AnimatablePair(AnimatablePair(t, partial), slosh) }
+        set { t = newValue.first.first; partial = newValue.first.second; slosh = newValue.second }
     }
     public var body: some View {
         Canvas { ctx, sz in
-            ctx.drawCheck(in: CGRect(origin: .zero, size: sz), t: t, color: palette.ink, partial: partial, isDark: scheme == .dark)
+            ctx.drawCheck(in: CGRect(origin: .zero, size: sz), t: t, color: palette.ink, partial: partial, slosh: slosh, isDark: scheme == .dark)
         }
     }
 }
@@ -88,34 +96,42 @@ public struct CheckButton: View {
     public let count: Int
     public let target: Int
     public let size: CGFloat
+    /// The done haptic and click are played by the caller, when its dot lands; the tap itself is only a light press.
+    public let lands: Bool
     public let onTap: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.palette) private var palette
     @Environment(\.colorScheme) private var scheme
     @State private var t: Double
     @State private var partial: Double
     @State private var press = 1.0
     @State private var taps = 0
+    @State private var slosh = 0.0
 
-    public init(done: Bool, count: Int = 0, target: Int = 1, size: CGFloat = 44, onTap: @escaping () -> Void) {
-        self.done = done; self.count = count; self.target = target; self.size = size; self.onTap = onTap
+    public init(done: Bool, count: Int = 0, target: Int = 1, size: CGFloat = 44, lands: Bool = false, onTap: @escaping () -> Void) {
+        self.done = done; self.count = count; self.target = target; self.size = size; self.lands = lands; self.onTap = onTap
         _t = State(initialValue: done ? 1 : 0)
         _partial = State(initialValue: done ? 0 : Double(count) / Double(max(target, 1)))
     }
 
     public var body: some View {
         let completes = !done && count + 1 >= target
-        CheckGlyph(t: t, partial: partial)
+        CheckGlyph(t: t, partial: partial, slosh: slosh)
         .frame(width: size, height: size)
         .scaleEffect(press)
         .contentShape(Rectangle())
         .onTapGesture(perform: tap)
         .onChange(of: done) { _, now in
-            withAnimation(.linear(duration: now ? 0.48 : 0.32)) { t = now ? 1 : 0 }
+            withAnimation(.linear(duration: now ? 0.48 : 0.22)) { t = now ? 1 : 0 }
         }
-        .onChange(of: count) { _, now in
-            withAnimation(.easeInOut(duration: 0.28)) { partial = done ? 0 : Double(now) / Double(max(target, 1)) }
+        .onChange(of: count) { old, now in
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) { partial = done ? 0 : Double(now) / Double(max(target, 1)) }
+            guard now > old, !done, !reduceMotion else { return }
+            slosh = 1
+            withAnimation(.easeOut(duration: 0.9)) { slosh = 0 }
         }
         .onChange(of: taps) { _, _ in
+            guard !reduceMotion else { return }
             // 0.8 in 70 ms, 1.18 in 110 ms when completing, then a loose spring back to 1.
             withAnimation(.linear(duration: 0.07)) { press = 0.8 }
             let back = completes ? 0.18 : 0.07
@@ -132,7 +148,10 @@ public struct CheckButton: View {
 
     private func tap() {
         taps += 1
-        if !done && count + 1 >= target { Haptics.done() } else if done { Haptics.undo() } else { Haptics.tick() }
+        if done { Haptics.undo() }
+        else if count + 1 < target { Haptics.step(Double(count + 1) / Double(target)) }
+        else if lands { Haptics.undo() } // a light press now; the landing plays done()
+        else { Haptics.done() }
         onTap()
     }
 }

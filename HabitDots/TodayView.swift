@@ -35,6 +35,8 @@ struct TodayView: View {
     private var folded: Bool { inbox ? inboxScrolled : habitsScrolled }
     /// On launch the cards rise in one after another; cards scrolled into view later just show.
     @State private var landed = false
+    /// "All done today" is up.
+    @State private var allDone = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -44,6 +46,20 @@ struct TodayView: View {
                     DetailView(id: id, store: model.store, today: model.today)
                         .navigationTransition(.zoom(sourceID: id, in: zoom))
                 }
+        }
+        .overlay {
+            if let row = model.milestone {
+                MilestoneView(row: row, onShare: { shareHabit = row.tracker; model.milestone = nil }, onClose: { model.milestone = nil })
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.25), value: model.milestone?.id)
+        .onChange(of: model.cheer) {
+            allDone = true
+            _Concurrency.Task {
+                try? await _Concurrency.Task.sleep(for: .seconds(2.6))
+                allDone = false
+            }
         }
         // After the first-run screens, once the habit has stuck: Apple's rating sheet, asked once.
         .task(id: onboarded) { if onboarded { await AskReview.maybe(store: model.store, request: requestReview) } }
@@ -63,6 +79,7 @@ struct TodayView: View {
             model.openHabit = nil
         }
         .onAppear {
+            Haptics.warmUp()
             // `-open <id>` opens a habit's page on launch (screenshots, deep links later).
             let args = ProcessInfo.processInfo.arguments
             if let i = args.firstIndex(of: "-open"), i + 1 < args.count, let id = Int64(args[i + 1]) { path = [id] }
@@ -72,6 +89,9 @@ struct TodayView: View {
             #if DEBUG
             // `-restore <path>` runs a restore on launch, to check it without tapping through Settings.
             if let i = args.firstIndex(of: "-restore"), i + 1 < args.count { try? model.restore(from: URL(fileURLWithPath: args[i + 1])) }
+            if let i = args.firstIndex(of: "-milestone"), i + 1 < args.count, let n = Int(args[i + 1]) {
+                model.milestone = HabitRow(tracker: Tracker(name: "Morning run", icon: "person-simple-run"), progress: [:], todayCount: 1, streak: n, mustNotMiss: false)
+            }
             if args.contains("-snack") { model.snack = .init(text: "“Read 10 pages” deleted") {} }
             if let i = args.firstIndex(of: "-typedemo"), i + 1 < args.count {
                 TypeDemo.lines = args[i + 1].split(separator: "|").map(String.init)
@@ -118,6 +138,12 @@ struct TodayView: View {
             }
         }
         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: Sync.shared.pullStatus)
+        .overlay(alignment: .bottom) {
+            if allDone {
+                AllDonePill(habits: model.rows?.count ?? 0).padding(.bottom, 76).transition(.scale(scale: 0.8, anchor: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(response: 0.4, dampingFraction: 0.7), value: allDone)
         .overlay(alignment: .bottom) {
             if let snack = model.snack {
                 SnackBar(text: snack.text, onUndo: snack.undo.map { undo in { undo(); model.snack = nil } })
@@ -175,7 +201,7 @@ struct TodayView: View {
                 BigTitle(text: "Habits")
                 if let rows = model.rows, rows.isEmpty { EmptyHabits { adding = true } }
                 ForEach(sorted) { row in
-                    HabitCard(row: row, today: model.today) { model.toggle(row.tracker) }
+                    HabitCard(row: row, today: model.today, cheer: model.cheer, order: riseOrder(row.id)) { model.toggle(row.tracker) }
                         .rise(landed, order: riseOrder(row.id))
                         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
                         .contentShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))

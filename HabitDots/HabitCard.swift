@@ -9,10 +9,21 @@ struct HabitCard: View {
     let today: Day
     /// A fixed look (the style picker's previews); nil draws the chosen one.
     var style: CardStyle? = nil
+    /// Goes up when the whole day is done: the cards answer one after another, top to bottom.
+    var cheer = 0
+    var order = 0
     let onToggle: () -> Void
     @Environment(\.palette) private var palette
     @Environment(Confetti.self) private var confetti
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var todayCell: Double = 0
+    /// The dot in the air, by number (0: none); today's cell waits for it.
+    @State private var flight = 0
+    @State private var flights = 0
+    @State private var cheered = 0
+    /// Where the check and the wall are. A plain box: writing it on every scrolled frame redraws nothing.
+    @State private var place = Place()
+    private final class Place { var check = CGRect.zero, wall = CGRect.zero }
     @AppStorage("cards") private var cards = CardStyle.wall
 
     /// Done days among the strip's seven, for "4/7 this week".
@@ -44,21 +55,16 @@ struct HabitCard: View {
                 }
                 Spacer(minLength: 8)
                 // Name only still shows a week: seven tiny dots before the check.
-                if shown == .minimal { WeekStrip(data: row.progress, today: today, todayValue: todayCell).frame(width: 54) }
-                GeometryReader { geo in
-                    CheckButton(done: done, count: row.todayCount, target: t.target, size: 40) {
-                        if !done && row.todayCount + 1 >= t.target {
-                            let f = geo.frame(in: .global)
-                            confetti.fire(at: CGPoint(x: f.midX, y: f.midY))
-                        }
-                        onToggle()
-                    }
+                if shown == .minimal { WeekStrip(data: row.progress, today: today, todayValue: todayCell).frame(width: 54).modifier(Tracked(place: place)) }
+                CheckButton(done: done, count: row.todayCount, target: t.target, size: 40, lands: true) {
+                    send(done: done, shown)
+                    onToggle()
                 }
-                .frame(width: 40, height: 40)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { place.check = $0 }
             }
             switch shown {
-            case .wall: FitHeatmap(data: row.progress, today: today, targetCell: 15, todayValue: todayCell, labels: true)
-            case .compact: WeekStrip(data: row.progress, today: today, todayValue: todayCell, labels: true)
+            case .wall: FitHeatmap(data: row.progress, today: today, targetCell: 15, todayValue: todayCell, labels: true).modifier(Tracked(place: place))
+            case .compact: WeekStrip(data: row.progress, today: today, todayValue: todayCell, labels: true).modifier(Tracked(place: place))
             case .minimal: EmptyView()
             }
         }
@@ -67,7 +73,53 @@ struct HabitCard: View {
         .overlay(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous).stroke(palette.softBorder, lineWidth: 1))
         // Raw value: a rest day's -1 draws the dash.
         .onAppear { todayCell = row.progress[today] ?? 0 }
-        .onChange(of: row.progress[today] ?? 0) { _, v in withAnimation(.easeInOut(duration: 0.45)) { todayCell = v } }
+        .onChange(of: row.progress[today] ?? 0) { _, v in
+            if flight == 0 { withAnimation(.easeInOut(duration: v < todayCell ? 0.2 : 0.45)) { todayCell = v } }
+        }
+        // Landed: whatever is saved by now, so a check undone in the air leaves no dot behind.
+        .onChange(of: flight) { _, now in
+            guard now == 0 else { return }
+            todayCell = row.progress[today] ?? 0
+            if todayCell >= 1 { Haptics.done() }
+        }
+        .keyframeAnimator(initialValue: 1.0, trigger: cheered) { $0.scaleEffect($1) } keyframes: { _ in
+            CubicKeyframe(1.03, duration: 0.14)
+            SpringKeyframe(1, duration: 0.45, spring: .bouncy)
+        }
+        .onChange(of: cheer) {
+            guard !reduceMotion else { return }
+            _Concurrency.Task {
+                try? await _Concurrency.Task.sleep(for: .milliseconds(90 * order))
+                cheered += 1
+                confetti.fire(at: CGPoint(x: place.check.midX, y: place.check.midY))
+            }
+        }
+    }
+
+    /// The tap's dot: from the check to today's cell, or back when it's undone.
+    private func send(done: Bool, _ shown: CardStyle) {
+        guard done || row.todayCount + 1 >= row.tracker.target else { return }
+        let rect = shown == .wall ? FitHeatmap.todayRect(width: place.wall.width, today: today, targetCell: 15, labels: true) : WeekStrip.todayRect(width: place.wall.width)
+        let from = CGPoint(x: place.check.midX, y: place.check.midY)
+        guard confetti.hop(check: from, cell: rect.offsetBy(dx: place.wall.minX, dy: place.wall.minY), back: done) else {
+            if !done { Haptics.done() }
+            return
+        }
+        guard !done else { flight = 0; return }
+        flights += 1
+        let mine = flights
+        flight = mine
+        _Concurrency.Task {
+            try? await _Concurrency.Task.sleep(for: .seconds(Hop.landing))
+            if flight == mine { flight = 0 }
+        }
+    }
+
+    private struct Tracked: ViewModifier {
+        let place: Place
+        func body(content: Content) -> some View {
+            content.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { place.wall = $0 }
+        }
     }
 }
 
@@ -93,6 +145,7 @@ struct StreakLabel: View {
     /// Bumped each time the streak grows: the flame jumps and lights up for a moment.
     @State private var grew = 0
     @State private var lit = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         HStack(spacing: 3) {
             Image("Icons/ui-fire-fill").resizable().frame(width: 12.5, height: 12.5)
@@ -109,7 +162,7 @@ struct StreakLabel: View {
         .animation(.default, value: days)
         .onChange(of: days) { old, new in
             guard new > old else { return }
-            grew += 1
+            if !reduceMotion { grew += 1 }
             withAnimation(.easeOut(duration: 0.15)) { lit = true }
             withAnimation(.easeIn(duration: 0.5).delay(0.7)) { lit = false }
         }

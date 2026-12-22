@@ -43,9 +43,10 @@ extension View {
     /// Cards settle back a little as they reach the top or bottom edge while scrolling, so the list
     /// feels like it has depth instead of being cut off by the screen.
     func edgeSettle() -> some View {
-        scrollTransition(.interactive, axis: .vertical) { view, phase in
+        let still = UIAccessibility.isReduceMotionEnabled
+        return scrollTransition(.interactive, axis: .vertical) { view, phase in
             // phase.value follows the finger (0 on screen, ±1 off it); isIdentity would jump in one step.
-            view.scaleEffect(1 - 0.05 * abs(phase.value)).opacity(1 - 0.45 * abs(phase.value))
+            view.scaleEffect(still ? 1 : 1 - 0.05 * abs(phase.value)).opacity(1 - 0.45 * abs(phase.value))
         }
     }
 
@@ -59,7 +60,7 @@ extension View {
     /// Rises into place a beat after the one before it (launch only: `landed` stays true after).
     func rise(_ landed: Bool, order: Int) -> some View {
         opacity(landed ? 1 : 0)
-            .offset(y: landed ? 0 : 28)
+            .offset(y: landed || UIAccessibility.isReduceMotionEnabled ? 0 : 28)
             .animation(.spring(response: 0.55, dampingFraction: 0.82).delay(Double(order) * 0.07), value: landed)
     }
 }

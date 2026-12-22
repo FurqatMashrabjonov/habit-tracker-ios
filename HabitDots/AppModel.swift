@@ -14,9 +14,23 @@ struct HabitRow: Identifiable, Equatable, Sendable {
     let mustNotMiss: Bool
     /// Today is a rest day.
     var resting = false
+    /// Nothing to do today: an off or rest day, or the week's quota is met.
+    var off = false
     var id: Int64 { tracker.id ?? 0 }
     /// A rest day reads as 0 here; the dot wall reads the raw -1 from `progress` to draw its dash.
     func progress(on day: Day) -> Double { max(progress[day] ?? 0, 0) }
+
+    /// Streak lengths worth a celebration.
+    static let milestones: Set<Int> = [7, 30, 50, 100, 200, 365]
+
+    /// What just happened between two reads: the check that finished the day, and a streak that reached a
+    /// milestone. Only a habit turning done counts, so deleting the last open one or opening the app doesn't.
+    static func news(_ old: [HabitRow], _ new: [HabitRow], today: Day) -> (dayDone: Bool, milestone: HabitRow?) {
+        let before = Dictionary(old.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let fresh = new.contains { r in r.progress(on: today) >= 1 && (before[r.id]).map { $0.progress(on: today) < 1 } == true }
+        return (fresh && new.allSatisfy { $0.progress(on: today) >= 1 || $0.off },
+                new.first { r in (before[r.id]).map { r.streak > $0.streak } == true && milestones.contains(r.streak) })
+    }
 }
 
 /// The app's state, like Android's TodayViewModel: one live query over habits and their days,
@@ -25,7 +39,7 @@ struct HabitRow: Identifiable, Equatable, Sendable {
 @Observable
 final class AppModel {
     let store: HabitStore
-    private(set) var rows: [HabitRow]? = nil { didSet { remindersChanged(.habits); milestone(after: oldValue) } }
+    private(set) var rows: [HabitRow]? = nil { didSet { remindersChanged(.habits); celebrate(after: oldValue) } }
     private(set) var today = Day.today
     private(set) var tasks: [Task] = [] { didSet { remindersChanged(.tasks) } }
     /// The Inbox history: one-off tasks done, newest first, a page at a time, and how many there are.
@@ -187,7 +201,7 @@ final class AppModel {
         return trackers.map { t in
             let s = HabitStats(t, entries: byHabit[t.id ?? -1] ?? [], today: today)
             return HabitRow(tracker: t, progress: s.progress, todayCount: s.todayCount, streak: s.currentStreak,
-                            mustNotMiss: s.mustNotMiss(since: max(Day.from(millis: t.createdAt), from)), resting: s.rest.contains(today))
+                            mustNotMiss: s.mustNotMiss(since: max(Day.from(millis: t.createdAt), from)), resting: s.rest.contains(today), off: s.offToday)
         }
     }
 
@@ -237,17 +251,30 @@ final class AppModel {
     }
     @ObservationIgnored private var snackTimer: _Concurrency.Task<Void, Never>?
 
-    /// Streak lengths worth a word on the home screen.
-    private static let milestones: Set<Int> = [7, 30, 50, 100, 200, 365]
+    /// The day's habits all done: goes up once a day, the cards and a pill answer.
+    private(set) var cheer = 0
+    /// A streak at 7, 30, 50…: shown over everything until it's tapped away.
+    var milestone: HabitRow?
 
-    /// A streak reaching a milestone while the app is open: a line at the bottom and a stronger buzz.
-    /// Only an increase between two reads counts, so opening the app on day 30 doesn't celebrate again.
-    private func milestone(after old: [HabitRow]?) {
+    private func celebrate(after old: [HabitRow]?) {
         guard let old, let rows else { return }
-        let before = Dictionary(old.map { ($0.id, $0.streak) }, uniquingKeysWith: { a, _ in a })
-        guard let hit = rows.first(where: { r in (before[r.id]).map { r.streak > $0 } == true && Self.milestones.contains(r.streak) }) else { return }
-        Haptics.done()
-        snack = Snack(text: "\(hit.streak) days in a row: \(hit.tracker.name). Keep going.")
+        let d = UserDefaults.standard
+        let (dayDone, hit) = HabitRow.news(old, rows, today: today)
+        // Once a day, and once per streak length: unchecking and checking again doesn't replay it.
+        let cheers = dayDone && d.integer(forKey: "cheeredDay") != today.epochDay
+        let mark = hit.map { "\($0.tracker.uuid) \($0.streak) \(today.epochDay)" }
+        let shows = hit != nil && d.string(forKey: "milestoneShown") != mark
+        guard cheers || shows else { return }
+        if cheers { d.set(today.epochDay, forKey: "cheeredDay") }
+        if shows { d.set(mark, forKey: "milestoneShown") }
+        _Concurrency.Task {
+            try? await _Concurrency.Task.sleep(for: .seconds(Hop.landing + 0.2)) // the dot lands first
+            if cheers { cheer += 1; Haptics.cheer() }
+            guard shows else { return }
+            if cheers { try? await _Concurrency.Task.sleep(for: .seconds(1.2)) }
+            milestone = hit
+            Haptics.cheer()
+        }
     }
 
     /// Deletes with Undo; Settings › Recently deleted keeps it for 30 days after that.
