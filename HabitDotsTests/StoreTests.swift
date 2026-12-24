@@ -39,6 +39,8 @@ import HabitData
         #expect(Store.plan(of: "pro_monthly:monthly") == Store.monthly) // Google Play's
         #expect(Store.plan(of: "pro_yearly:yearly") == Store.yearly)
         #expect(Store.plan(of: "pro_lifetime") == Store.lifetime)
+        #expect(Store.plan(of: "rc_promo_pro_lifetime") == Store.lifetime) // granted in RevenueCat
+        #expect(Store.plan(of: "rc_promo_pro_yearly") == Store.yearly)
         #expect(Store.name(Store.monthly) == "Monthly")
     }
 

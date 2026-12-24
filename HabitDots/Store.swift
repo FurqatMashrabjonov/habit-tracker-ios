@@ -99,13 +99,15 @@ final class Store {
         let plan = Self.plan(of: pro.productIdentifier), lifetime = plan == Self.lifetime
         membership = Membership(since: pro.originalPurchaseDate, ends: lifetime ? nil : pro.expirationDate, renews: pro.willRenew,
                                 trial: pro.periodType == .trial, billingIssue: pro.billingIssueDetectedAt != nil, play: pro.store == .playStore,
-                                subscribedToo: lifetime && !info.activeSubscriptions.isEmpty)
+                                subscribedToo: lifetime && info.activeSubscriptions.contains { Self.plan(of: $0) != Self.lifetime })
         set(plan)
     }
 
-    /// The plan behind a store's product id (Google Play adds the base plan: "pro_monthly:monthly").
+    /// The plan behind a store's product id (Google Play adds the base plan: "pro_monthly:monthly";
+    /// Pro granted by hand in RevenueCat is "rc_promo_pro_lifetime", listed among the active subscriptions).
     static func plan(of product: String) -> String {
-        [lifetime, monthly].first { product.hasPrefix($0) } ?? yearly
+        let id = product.replacingOccurrences(of: "rc_promo_", with: "")
+        return [lifetime, monthly].first { id.hasPrefix($0) } ?? yearly
     }
 
     /// A plan's name on screen.
